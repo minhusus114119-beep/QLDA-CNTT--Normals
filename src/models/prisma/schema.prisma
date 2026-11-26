@@ -1,0 +1,207 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  GUEST
+  CUSTOMER
+  GUIDE
+  OPERATOR
+  ADMIN
+}
+
+enum DepartureStatus {
+  OPEN
+  FULL
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+}
+
+enum BookingStatus {
+  PENDING_HOLD
+  DEPOSITED
+  PAID_FULL
+  HOLD_EXPIRED
+  CANCELLED
+  REFUNDED
+}
+
+enum PaymentType {
+  DEPOSIT
+  REMAINING
+  REFUND
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+}
+
+model User {
+  id            String    @id @default(uuid())
+  email         String    @unique
+  passwordHash  String
+  fullName      String
+  phone         String
+  role          Role      @default(CUSTOMER)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  bookings      Booking[]
+  guideProfile  GuideProfile?
+  blogPosts     BlogPost[]
+  customTours   CustomTourRequest[]
+}
+
+model Tour {
+  id              String        @id @default(uuid())
+  name            String
+  slug            String        @unique
+  description     String        @db.Text
+  destination     String
+  durationDays    Int
+  durationNights  Int
+  basePrice       Int           // VND nguyên
+  featuredImage   String
+  galleryImages   String[]      @default([])
+  itinerary       Json          // Mảng lịch trình từng ngày
+  included        String[]      @default([])
+  excluded        String[]      @default([])
+  isActive        Boolean       @default(true)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  departures      Departure[]
+  blogPosts       BlogPost[]
+}
+
+model Departure {
+  id              String          @id @default(uuid())
+  tourId          String
+  tour            Tour            @relation(fields: [tourId], references: [id], onDelete: Cascade)
+  departureDate   DateTime
+  returnDate      DateTime
+  adultPrice      Int             // VND nguyên
+  childPrice      Int             // VND nguyên
+  maxSeats        Int
+  minSeats        Int             // Số khách tối thiểu để chạy
+  bookingDeadline DateTime        // Hạn chốt tour
+  status          DepartureStatus @default(OPEN)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  bookings        Booking[]
+  assignments     GuideAssignment[]
+
+  @@index([departureDate, status])
+}
+
+model Booking {
+  id              String        @id @default(uuid())
+  bookingCode     String        @unique // Ví dụ: BK-20261125-001
+  userId          String?
+  user            User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  departureId     String
+  departure       Departure     @relation(fields: [departureId], references: [id], onDelete: Restrict)
+  adultsCount     Int           @default(1)
+  childrenCount   Int           @default(0)
+  totalAmount     Int           // VND nguyên
+  depositAmount   Int           // 30% tổng tiền
+  remainingAmount Int           // 70% tổng tiền
+  status          BookingStatus @default(PENDING_HOLD)
+  holdExpiresAt   DateTime      // NOW() + 15 phút
+  contactName     String
+  contactPhone    String
+  contactEmail    String
+  notes           String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  payments        Payment[]
+
+  @@index([departureId, status])
+  @@index([holdExpiresAt, status])
+}
+
+model Payment {
+  id              String        @id @default(uuid())
+  bookingId       String
+  booking         Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  transactionId   String        @unique // Mã từ cổng thanh toán đối soát
+  paymentType     PaymentType   @default(DEPOSIT)
+  gateway         String        // PAYOS, VNPAY, MOMO, MANUAL
+  amount          Int           // VND nguyên
+  status          PaymentStatus @default(PENDING)
+  rawPayload      Json?
+  createdAt       DateTime      @default(now())
+}
+
+model GuideProfile {
+  id              String        @id @default(uuid())
+  userId          String        @unique
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  languages       String[]      @default(["Tiếng Việt"])
+  bio             String?       @db.Text
+  rating          Float         @default(5.0)
+
+  assignments     GuideAssignment[]
+}
+
+model GuideAssignment {
+  id              String        @id @default(uuid())
+  guideId         String
+  guide           GuideProfile  @relation(fields: [guideId], references: [id], onDelete: Cascade)
+  departureId     String
+  departure       Departure     @relation(fields: [departureId], references: [id], onDelete: Cascade)
+  assignedAt      DateTime      @default(now())
+
+  @@unique([guideId, departureId])
+}
+
+model CustomTourRequest {
+  id              String        @id @default(uuid())
+  userId          String?
+  user            User?         @relation(fields: [userId], references: [id])
+  destination     String
+  estimatedDate   DateTime
+  durationDays    Int
+  guestsCount     Int
+  budget          Int
+  requirements    String        @db.Text
+  contactName     String
+  contactPhone    String
+  contactEmail    String
+  quotedPrice     Int?
+  status          String        @default("NEW") // NEW, CONTACTED, QUOTED, ACCEPTED
+  createdAt       DateTime      @default(now())
+}
+
+model BlogPost {
+  id              String        @id @default(uuid())
+  title           String
+  slug            String        @unique
+  summary         String        @db.Text
+  content         String        @db.Text
+  coverImage      String
+  authorId        String
+  author          User          @relation(fields: [authorId], references: [id])
+  tourId          String?
+  tour            Tour?         @relation(fields: [tourId], references: [id])
+  tags            String[]      @default([])
+  publishedAt     DateTime      @default(now())
+}
+
+model RefundPolicy {
+  id                     String @id @default(uuid())
+  minDaysBeforeDeparture Int
+  maxDaysBeforeDeparture Int
+  refundPercentage       Int    // 100, 70, 30, 0
+  description            String
+}

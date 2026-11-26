@@ -1,0 +1,21 @@
+{
+  "name": "tour-booking-mvc",
+  "version": "1.0.0",
+  "description": "Hệ thống bán tour online + Chatbot AI tư vấn tour theo kiến trúc MVC",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node src/server.js",
+    "test": "node tests/test-runner.js",
+    "seed": "node src/seed/seed.js"
+  },
+  "keywords": [
+    "tour-booking",
+    "chatbot-ai",
+    "mvc",
+    "prisma",
+    "travel"
+  ],
+  "author": "Antigravity Assistant",
+  "license": "ISC"
+}
