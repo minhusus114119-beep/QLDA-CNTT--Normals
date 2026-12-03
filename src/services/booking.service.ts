@@ -42,7 +42,7 @@ export function calculateAvailableSeats(
     // Nếu đang là PENDING_HOLD mà đã quá hạn -> Bỏ qua (Lazy Auto-Release)
     if (
       booking.status === BookingStatus.PENDING_HOLD &&
-      booking.holdExpiresAt.getTime() <= now.getTime()
+      new Date(booking.holdExpiresAt).getTime() <= now.getTime()
     ) {
       continue;
     }
@@ -57,8 +57,8 @@ export function calculateAvailableSeats(
 /**
  * Kiểm tra xem đơn giữ chỗ đã quá hạn 15 phút hay chưa
  */
-export function isHoldExpired(holdExpiresAt: Date, checkTime: Date = new Date()): boolean {
-  return checkTime.getTime() > holdExpiresAt.getTime();
+export function isHoldExpired(holdExpiresAt: Date | string, checkTime: Date = new Date()): boolean {
+  return checkTime.getTime() > new Date(holdExpiresAt).getTime();
 }
 
 /**

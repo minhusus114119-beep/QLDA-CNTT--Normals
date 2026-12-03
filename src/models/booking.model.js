@@ -19,7 +19,11 @@ const BookingModel = {
     }
 
     if (filters.userId) {
-      bookings = bookings.filter(b => b.userId === filters.userId);
+      bookings = bookings.filter(
+        b =>
+          b.userId === filters.userId ||
+          (filters.userEmail && b.contactEmail && b.contactEmail.toLowerCase() === filters.userEmail.toLowerCase())
+      );
     }
 
     // Gắn kèm thông tin Tour và Lịch trình
@@ -86,7 +90,7 @@ const BookingModel = {
       const bookingCode = `BK-${new Date().toISOString().slice(2,10).replace(/-/g,'')}-${codeSuffix}`;
 
       const newBooking = {
-        id: `bk-${Date.now()}`,
+        id: `bk-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
         bookingCode,
         userId: data.userId || null,
         departureId: data.departureId,

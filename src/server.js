@@ -1,6 +1,5 @@
 /**
- * Máy Chủ Ứng Dụng Web & API (Application Server)
- * Tích hợp toàn bộ Routes MVC, Tác vụ quét nền tự động nhả chỗ và Static Web Views
+ * Máy Chủ Ứng Dụng Web & API (Application Server - Kiến Trúc MVC + RBAC 5 Vai Trò)
  */
 
 const http = require('http');
@@ -10,38 +9,43 @@ const path = require('path');
 
 const env = require('./config/env');
 const db = require('./config/database');
-const { authMiddleware, createToken } = require('./middlewares/auth.middleware');
+const { authMiddleware, createToken, requireAuth, requireRole } = require('./middlewares/auth.middleware');
+const { createRateLimiter } = require('./middlewares/rate-limit.middleware');
+const chatbotRateLimiter = createRateLimiter({ windowMs: 60000, maxRequests: 60 });
+
 const TourController = require('./controllers/tour.controller');
 const BookingController = require('./controllers/booking.controller');
 const PaymentController = require('./controllers/payment.controller');
 const GuideController = require('./controllers/guide.controller');
 const ReportController = require('./controllers/report.controller');
 const ChatbotController = require('./controllers/chatbot.controller');
+const CustomTourController = require('./controllers/custom-tour.controller');
+const BlogController = require('./controllers/blog.controller');
 const UserModel = require('./models/user.model');
 const { expirePendingHolds, BookingStatus } = require('./services/booking.service');
 
-// Đảm bảo dữ liệu ban đầu
+// Đảm bảo dữ liệu mẫu Mây đầy đủ
 const seedModule = require('./seed/seed');
-if (db.data.tours.length === 0) {
+if (!db.data.tours || db.data.tours.length === 0 || !db.data.blogPosts || db.data.blogPosts.length === 0) {
   seedModule.runSeed();
 }
 
-// 1. Tác vụ định kỳ (Background Cron): Quét và tự động nhả các chỗ quá hạn 15 phút (BR-02)
-setInterval(() => {
+// Tác vụ định kỳ (Cron): Quét và tự động nhả chỗ quá hạn 15 phút (BR-02)
+const cronTimer = setInterval(() => {
   db.load();
   const now = new Date();
-  const beforeCount = db.data.bookings.filter(b => b.status === BookingStatus.PENDING_HOLD).length;
-  
-  db.data.bookings = expirePendingHolds(db.data.bookings, now);
+  const beforeCount = (db.data.bookings || []).filter(b => b.status === BookingStatus.PENDING_HOLD).length;
+
+  db.data.bookings = expirePendingHolds(db.data.bookings || [], now);
   const afterCount = db.data.bookings.filter(b => b.status === BookingStatus.PENDING_HOLD).length;
 
   if (beforeCount !== afterCount) {
     db.save();
     console.log(`[CRON] Đã tự động giải phóng ${beforeCount - afterCount} đơn giữ chỗ quá hạn 15 phút.`);
   }
-}, 30000); // Quét mỗi 30 giây
+}, 30000);
+cronTimer.unref();
 
-// Helper parse JSON body
 function parseBody(req) {
   return new Promise((resolve, reject) => {
     let body = '';
@@ -50,7 +54,7 @@ function parseBody(req) {
       if (!body) return resolve({});
       try {
         resolve(JSON.parse(body));
-      } catch (e) {
+      } catch {
         resolve({});
       }
     });
@@ -58,18 +62,29 @@ function parseBody(req) {
   });
 }
 
-// Helper send JSON
 function sendJson(res, statusCode, data) {
   res.writeHead(statusCode, {
     'Content-Type': 'application/json; charset=utf-8',
     'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-signature'
   });
   res.end(JSON.stringify(data));
 }
 
-// Helper send File
+function checkRole(req, res, roles) {
+  let blocked = false;
+  requireRole(roles)(req, {
+    status: (code) => ({
+      json: (payload) => {
+        blocked = true;
+        sendJson(res, code, payload);
+      }
+    })
+  }, () => {});
+  return !blocked;
+}
+
 function serveStaticFile(res, filePath, contentType) {
   if (fs.existsSync(filePath)) {
     res.writeHead(200, { 'Content-Type': contentType });
@@ -85,50 +100,118 @@ const server = http.createServer(async (req, res) => {
   const pathname = parsedUrl.pathname;
   const method = req.method;
 
-  // CORS preflight
   if (method === 'OPTIONS') {
     res.writeHead(204, {
       'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+      'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-signature'
     });
     return res.end();
   }
 
-  // Parse Body
   req.body = await parseBody(req);
   req.query = parsedUrl.query;
   req.params = {};
 
-  // Mock res methods for controllers
   res.json = (data) => sendJson(res, 200, data);
   res.status = (code) => ({
     json: (data) => sendJson(res, code, data)
   });
 
-  // Auth Middleware
   authMiddleware(req, res, () => {});
 
-  // API Routing
   try {
-    // 1. Auth Login
+    // 1. Auth (Đăng nhập theo từng cổng, Đăng ký khách, Kiểm tra phiên)
     if (pathname === '/api/auth/login' && method === 'POST') {
-      const { email, password } = req.body;
-      const user = UserModel.findByEmail(email);
-      if (!user || !UserModel.verifyPassword(user, password)) {
+      const { email, password, expectedPortal } = req.body;
+      const user = UserModel.findByEmail(email || '');
+      if (!user || !UserModel.verifyPassword(user, password || '')) {
         return res.status(401).json({ status: 'error', message: 'Email hoặc mật khẩu không chính xác.' });
       }
+
+      // Kiểm tra phân quyền cổng đăng nhập riêng (Khách / Admin-Điều hành / HDV)
+      if (expectedPortal === 'admin' && !['ADMIN', 'OPERATOR'].includes(user.role)) {
+        return res.status(403).json({
+          status: 'error',
+          code: 'FORBIDDEN_PORTAL',
+          message: 'Tài khoản này không có quyền truy cập Cổng Quản trị / Điều hành.'
+        });
+      }
+      if (expectedPortal === 'guide' && user.role !== 'GUIDE') {
+        return res.status(403).json({
+          status: 'error',
+          code: 'FORBIDDEN_PORTAL',
+          message: 'Tài khoản này không phải tài khoản Hướng dẫn viên.'
+        });
+      }
+      if (expectedPortal === 'customer' && user.role !== 'CUSTOMER') {
+        return res.status(403).json({
+          status: 'error',
+          code: 'FORBIDDEN_PORTAL',
+          message: `Tài khoản thuộc vai trò ${user.role}. Vui lòng đăng nhập tại cổng ${user.role === 'GUIDE' ? 'Hướng dẫn viên (/guide)' : 'Điều hành (/admin)'}.`
+        });
+      }
+
       const token = createToken(user);
       return res.json({
         status: 'success',
         data: {
           token,
-          user: { id: user.id, email: user.email, fullName: user.fullName, role: user.role }
+          user: { id: user.id, email: user.email, fullName: user.fullName, phone: user.phone, role: user.role, guideId: user.guideId || null }
         }
       });
     }
 
-    // 2. Tours
+    if (pathname === '/api/auth/register' && method === 'POST') {
+      const { fullName, email, phone, password } = req.body;
+      if (!fullName || !email || !phone || !password || password.length < 8) {
+        return res.status(400).json({ status: 'error', message: 'Vui lòng nhập đầy đủ thông tin và mật khẩu tối thiểu 8 ký tự.' });
+      }
+      if (UserModel.findByEmail(email)) {
+        return res.status(409).json({ status: 'error', message: 'Email này đã được đăng ký.' });
+      }
+      const newUser = UserModel.create({ fullName, email, phone, password, role: 'CUSTOMER' });
+      const token = createToken(newUser);
+      return res.status(201).json({
+        status: 'success',
+        data: {
+          token,
+          user: { id: newUser.id, email: newUser.email, fullName: newUser.fullName, phone: newUser.phone, role: newUser.role }
+        }
+      });
+    }
+
+    if (pathname === '/api/auth/me' && method === 'GET') {
+      return res.json({ status: 'success', data: { user: req.user } });
+    }
+
+    // 1b. Admin-only Account & Role Management (Chỉ ADMIN, chặn OPERATOR/GUIDE/CUSTOMER)
+    if (pathname === '/api/users' && method === 'GET') {
+      if (!checkRole(req, res, ['ADMIN'])) return;
+      return res.json({ status: 'success', data: UserModel.findAllSafe() });
+    }
+    if (pathname === '/api/users' && method === 'POST') {
+      if (!checkRole(req, res, ['ADMIN'])) return;
+      const { fullName, email, phone, password, role, routes } = req.body;
+      if (!fullName || !email || !password || !role) {
+        return res.status(400).json({ status: 'error', message: 'Thiếu thông tin tạo tài khoản.' });
+      }
+      if (UserModel.findByEmail(email)) {
+        return res.status(409).json({ status: 'error', message: 'Email đã tồn tại.' });
+      }
+      const created = UserModel.create({ fullName, email, phone: phone || '', password, role, routes });
+      const { passwordHash, ...safe } = created;
+      return res.status(201).json({ status: 'success', data: safe });
+    }
+    if (pathname.startsWith('/api/users/') && pathname.endsWith('/role') && method === 'PATCH') {
+      if (!checkRole(req, res, ['ADMIN'])) return;
+      const userId = pathname.split('/')[3];
+      const updated = UserModel.updateRole(userId, req.body.role);
+      if (!updated) return res.status(404).json({ status: 'error', message: 'Không tìm thấy tài khoản.' });
+      return res.json({ status: 'success', data: updated });
+    }
+
+    // 2. Tours & Departures (Công khai GET, Chỉ OPERATOR/ADMIN POST)
     if (pathname === '/api/tours' && method === 'GET') {
       return TourController.list(req, res);
     }
@@ -137,64 +220,122 @@ const server = http.createServer(async (req, res) => {
       return TourController.detail(req, res);
     }
     if (pathname === '/api/tours' && method === 'POST') {
+      if (!checkRole(req, res, ['OPERATOR', 'ADMIN'])) return;
       return TourController.create(req, res);
     }
     if (pathname === '/api/departures' && method === 'POST') {
+      if (!checkRole(req, res, ['OPERATOR', 'ADMIN'])) return;
       return TourController.createDeparture(req, res);
     }
 
-    // 3. Bookings
+    // 3. Bookings (Yêu cầu đăng nhập: CUSTOMER xem/đặt/huỷ đơn của mình, OPERATOR/ADMIN quản lý tất cả)
     if (pathname === '/api/bookings/hold' && method === 'POST') {
+      if (!requireAuth(req, res)) return;
+      if (!checkRole(req, res, ['CUSTOMER', 'OPERATOR', 'ADMIN'])) return;
       return BookingController.createHold(req, res);
     }
     if (pathname === '/api/bookings' && method === 'GET') {
+      if (!requireAuth(req, res)) return;
+      if (!checkRole(req, res, ['CUSTOMER', 'OPERATOR', 'ADMIN'])) return;
       return BookingController.list(req, res);
     }
     if (pathname.startsWith('/api/bookings/') && pathname.endsWith('/cancel') && method === 'POST') {
+      if (!requireAuth(req, res)) return;
+      if (!checkRole(req, res, ['CUSTOMER', 'OPERATOR', 'ADMIN'])) return;
       req.params.id = pathname.split('/')[3];
       return BookingController.cancel(req, res);
     }
     if (pathname.startsWith('/api/bookings/') && method === 'GET') {
+      if (!requireAuth(req, res)) return;
       req.params.id = pathname.split('/')[3];
       return BookingController.detail(req, res);
     }
 
     // 4. Payments
     if (pathname === '/api/payments/checkout' && method === 'POST') {
+      if (!requireAuth(req, res)) return;
       return PaymentController.createCheckout(req, res);
     }
     if (pathname === '/api/payments/webhook' && method === 'POST') {
       return PaymentController.webhook(req, res);
     }
 
-    // 5. Guides
+    // 5. Guides & Check-in
     if (pathname === '/api/guides' && method === 'GET') {
+      if (!checkRole(req, res, ['OPERATOR', 'ADMIN'])) return;
       return GuideController.list(req, res);
     }
     if (pathname === '/api/guides/assign' && method === 'POST') {
+      if (!checkRole(req, res, ['OPERATOR', 'ADMIN'])) return;
       return GuideController.assign(req, res);
     }
     if (pathname === '/api/guides/schedule' && method === 'GET') {
+      if (!checkRole(req, res, ['GUIDE', 'OPERATOR', 'ADMIN'])) return;
       return GuideController.schedule(req, res);
     }
+    if (pathname === '/api/guides/checkin' && method === 'POST') {
+      if (!checkRole(req, res, ['GUIDE', 'OPERATOR', 'ADMIN'])) return;
+      return GuideController.checkIn(req, res);
+    }
 
-    // 6. Reports & Dashboard
+    // 6. Custom Tours (Khách đã đăng nhập gửi yêu cầu, OPERATOR/ADMIN xem danh sách & báo giá)
+    if (pathname === '/api/custom-tours' && method === 'GET') {
+      if (!checkRole(req, res, ['OPERATOR', 'ADMIN'])) return;
+      return CustomTourController.list(req, res);
+    }
+    if (pathname === '/api/custom-tours' && method === 'POST') {
+      if (!requireAuth(req, res)) return;
+      if (!checkRole(req, res, ['CUSTOMER', 'OPERATOR', 'ADMIN'])) return;
+      return CustomTourController.create(req, res);
+    }
+    if (pathname.startsWith('/api/custom-tours/') && pathname.endsWith('/quote') && method === 'PATCH') {
+      if (!checkRole(req, res, ['OPERATOR', 'ADMIN'])) return;
+      req.params.id = pathname.split('/')[3];
+      return CustomTourController.updateQuote(req, res);
+    }
+
+    // 7. Blog Posts
+    if (pathname === '/api/blogs' && method === 'GET') {
+      return BlogController.list(req, res);
+    }
+    if (pathname === '/api/blogs' && method === 'POST') {
+      if (!checkRole(req, res, ['OPERATOR', 'ADMIN'])) return;
+      return BlogController.create(req, res);
+    }
+    if (pathname.startsWith('/api/blogs/') && pathname.endsWith('/status') && method === 'PATCH') {
+      if (!checkRole(req, res, ['OPERATOR', 'ADMIN'])) return;
+      req.params.id = pathname.split('/')[3];
+      return BlogController.updateStatus(req, res);
+    }
+    if (pathname.startsWith('/api/blogs/') && method === 'GET') {
+      req.params.id = pathname.split('/')[3];
+      return BlogController.detail(req, res);
+    }
+
+    // 8. Reports & Dashboard
     if (pathname === '/api/reports/dashboard' && method === 'GET') {
+      if (!checkRole(req, res, ['OPERATOR', 'ADMIN'])) return;
       return ReportController.dashboard(req, res);
     }
 
-    // 7. Chatbot AI
+    // 9. Chatbot Mây AI
     if (pathname === '/api/chatbot/message' && method === 'POST') {
+      if (!chatbotRateLimiter(req, res)) return;
       return ChatbotController.message(req, res);
     }
 
-    // Static Web Views
+    // Static Web Portals (3 cổng riêng biệt: Khách hàng /, Admin /admin, Hướng dẫn viên /guide)
     const publicDir = path.join(__dirname, '../public');
     if (pathname === '/' || pathname === '/index.html') {
       return serveStaticFile(res, path.join(publicDir, 'index.html'), 'text/html; charset=utf-8');
     }
+    if (pathname === '/admin' || pathname === '/admin.html') {
+      return serveStaticFile(res, path.join(publicDir, 'admin.html'), 'text/html; charset=utf-8');
+    }
+    if (pathname === '/guide' || pathname === '/guide.html') {
+      return serveStaticFile(res, path.join(publicDir, 'guide.html'), 'text/html; charset=utf-8');
+    }
 
-    // Static files
     const potentialFile = path.join(publicDir, pathname);
     if (fs.existsSync(potentialFile) && fs.statSync(potentialFile).isFile()) {
       const ext = path.extname(potentialFile);
@@ -209,7 +350,6 @@ const server = http.createServer(async (req, res) => {
       return serveStaticFile(res, potentialFile, mimeTypes[ext] || 'text/plain');
     }
 
-    // Fallback 404
     return res.status(404).json({ status: 'error', message: 'API Endpoint không tồn tại.' });
   } catch (err) {
     console.error('Server error:', err);
@@ -220,9 +360,10 @@ const server = http.createServer(async (req, res) => {
 const PORT = env.PORT || 3000;
 server.listen(PORT, () => {
   console.log(`================================================================`);
-  console.log(` HỆ THỐNG BÁN TOUR ONLINE + CHATBOT AI ĐANG CHẠY!`);
-  console.log(` Truy cập ứng dụng tại: http://localhost:${PORT}`);
-  console.log(` Cấu trúc kiến trúc: MVC (Model - View - Controller)`);
+  console.log(` MÂY TRAVEL - HỆ THỐNG BÁN TOUR & MÂY AI ĐANG CHẠY!`);
+  console.log(` - Cổng Khách hàng:       http://localhost:${PORT}/`);
+  console.log(` - Cổng Quản trị / ĐH:    http://localhost:${PORT}/admin`);
+  console.log(` - Cổng Hướng dẫn viên:   http://localhost:${PORT}/guide`);
   console.log(`================================================================`);
 });
 

@@ -3,6 +3,7 @@
  */
 
 const BookingModel = require('../models/booking.model');
+const EmailService = require('../services/email.service');
 const { calculateRefund } = require('../services/refund.service');
 const { BookingStatus } = require('../services/booking.service');
 
@@ -78,6 +79,7 @@ const BookingController = {
       };
       if (req.user?.role === 'CUSTOMER') {
         filters.userId = req.user.id;
+        filters.userEmail = req.user.email;
       }
       const bookings = BookingModel.findAll(filters);
       return res.json({ status: 'success', data: bookings });
@@ -93,8 +95,15 @@ const BookingController = {
         return res.status(404).json({ status: 'error', message: 'Không tìm thấy đơn đặt tour.' });
       }
 
-      const departureDate = new Date(booking.departure.departureDate);
       const isOperator = req.user?.role === 'OPERATOR' || req.user?.role === 'ADMIN';
+      const isOwner =
+        booking.userId === req.user?.id ||
+        (req.user?.email && booking.contactEmail?.toLowerCase() === req.user.email.toLowerCase());
+      if (!isOperator && !isOwner) {
+        return res.status(403).json({ status: 'error', code: 'FORBIDDEN', message: 'Bạn không có quyền huỷ đơn của khách khác.' });
+      }
+
+      const departureDate = new Date(booking.departure.departureDate);
       const isCancelledByOperator = req.body.reason === 'OPERATOR_CANCELLED' && isOperator;
 
       const refundResult = calculateRefund(
@@ -106,6 +115,7 @@ const BookingController = {
       );
 
       BookingModel.updateStatus(booking.id, BookingStatus.CANCELLED);
+      EmailService.sendRefundOrCancellationNotice(booking, refundResult);
 
       return res.json({
         status: 'success',

@@ -3,867 +3,252 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Hệ Thống Bán Tour Online & Chatbot AI Tư Vấn</title>
+  <title>mây · Du lịch theo cách bạn &amp; Mây AI</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-  <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
-    .ocean-gradient { background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%); }
-    .badge-seats { background-color: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
-    .badge-low-seats { background-color: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
-  </style>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="/styles.css">
 </head>
-<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+<body class="min-h-screen flex flex-col">
 
-  <!-- TOP NAVBAR -->
-  <header class="bg-white border-b border-slate-200 sticky top-0 z-40 shadow-sm">
-    <div class="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
-      <div class="flex items-center space-x-3 cursor-pointer" onclick="switchTab('tours')">
-        <div class="w-10 h-10 rounded-xl ocean-gradient flex items-center justify-center text-white text-xl shadow-md">
-          <i class="fa-solid fa-compass"></i>
-        </div>
-        <div>
-          <span class="font-bold text-lg text-sky-900 tracking-tight">VietTravel<span class="text-amber-500 font-extrabold">AI</span></span>
-          <p class="text-xs text-slate-500">Đặt tour thông minh & Quản lý chỗ trống</p>
-        </div>
+  <!-- TOP PORTAL NAVIGATION BAR (Phân tách 3 cổng đăng nhập riêng: Khách / Admin / HDV) -->
+  <div class="bg-slate-900 text-white px-3 py-2 sticky top-0 z-50 border-b border-slate-800">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-1.5">
+        <button onclick="switchAppMode('customer')" id="mode-btn-customer" class="px-3 py-1 rounded-lg text-xs font-semibold bg-sky-600 text-white whitespace-nowrap transition">
+          <i class="fa-solid fa-mobile-screen mr-1"></i> Khách hàng (mây)
+        </button>
+        <button onclick="switchAppMode('mayai')" id="mode-btn-mayai" class="px-3 py-1 rounded-lg text-xs font-medium text-slate-300 hover:bg-slate-800 whitespace-nowrap transition">
+          <i class="fa-solid fa-cloud mr-1"></i> Mây AI
+        </button>
       </div>
-
-      <!-- TABS -->
-      <nav class="hidden md:flex items-center space-x-1">
-        <button onclick="switchTab('tours')" id="tab-tours" class="px-4 py-2 rounded-lg text-sm font-semibold text-sky-600 bg-sky-50 transition">
-          <i class="fa-solid fa-map-location-dot mr-1.5"></i> Khám Phá Tour
-        </button>
-        <button onclick="switchTab('bookings')" id="tab-bookings" class="px-4 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition">
-          <i class="fa-solid fa-receipt mr-1.5"></i> Đơn Của Tôi
-        </button>
-        <button onclick="switchTab('operator')" id="tab-operator" class="px-4 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition">
-          <i class="fa-solid fa-chart-line mr-1.5"></i> Điều Hành & Báo Cáo
-        </button>
-        <button onclick="switchTab('guide')" id="tab-guide" class="px-4 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition">
-          <i class="fa-solid fa-user-tie mr-1.5"></i> Hướng Dẫn Viên
-        </button>
-      </nav>
-
-      <!-- ROLE SWITCHER / USER -->
-      <div class="flex items-center space-x-2">
-        <span class="text-xs text-slate-500 hidden sm:inline">Vai trò:</span>
-        <select id="role-selector" onchange="changeRole(this.value)" class="text-xs bg-slate-100 border border-slate-300 rounded-lg px-2.5 py-1.5 font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-sky-500">
-          <option value="CUSTOMER">Khách Hàng</option>
-          <option value="OPERATOR">Nhân Viên Điều Hành</option>
-          <option value="GUIDE">Hướng Dẫn Viên</option>
-          <option value="ADMIN">Chủ Doanh Nghiệp (Admin)</option>
-        </select>
+      <div class="flex items-center gap-2 text-xs">
+        <span class="text-slate-400 hidden sm:inline">Cổng nội bộ:</span>
+        <a href="/admin" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium whitespace-nowrap transition">
+          <i class="fa-solid fa-shield-halved mr-1 text-sky-400"></i> Đăng nhập Admin / ĐH
+        </a>
+        <a href="/guide" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium whitespace-nowrap transition">
+          <i class="fa-solid fa-user-tie mr-1 text-amber-400"></i> Đăng nhập HDV
+        </a>
       </div>
     </div>
-  </header>
+  </div>
 
-  <!-- MAIN CONTENT CONTAINER -->
-  <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6">
+  <!-- ====================================================================== -->
+  <!-- MODE 1: CUSTOMER MOBILE-FIRST APP (Pages 9 - 21)                       -->
+  <!-- ====================================================================== -->
+  <div id="app-mode-customer" class="flex-1 w-full">
+    <div class="mobile-shell flex flex-col justify-between pb-24">
+      <!-- Top Brand Header -->
+      <header class="bg-white/95 backdrop-blur-sm px-5 py-3.5 border-b border-slate-100 flex items-center justify-between sticky top-[41px] z-30">
+        <div class="flex items-center gap-3 cursor-pointer" onclick="navigateCustomer('home')">
+          <span class="text-2xl font-extrabold tracking-tight" style="color: #0066E6;">mây</span>
+          <span class="text-[10px] font-semibold tracking-wider text-slate-500 uppercase">DU LỊCH THEO CÁCH BẠN</span>
+        </div>
+        <button onclick="navigateCustomer('blog')" class="text-xs font-semibold text-sky-600 hover:text-sky-700 flex items-center gap-1 bg-sky-50 px-2.5 py-1 rounded-full">
+          <i class="fa-regular fa-newspaper"></i> Cẩm nang
+        </button>
+      </header>
 
-    <!-- 1. TAB: TOURS EXPLORER -->
-    <section id="view-tours">
-      <!-- HERO & FILTER BAR -->
-      <div class="ocean-gradient rounded-2xl p-6 sm:p-8 text-white mb-8 shadow-lg relative overflow-hidden">
-        <div class="relative z-10 max-w-2xl">
-          <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight mb-2">Hành Trình Khám Phá Việt Nam</h1>
-          <p class="text-sky-100 text-sm sm:text-base mb-6">Bán tour theo lịch khởi hành cố định, cập nhật chỗ trống theo thời gian thực và trợ lý AI tư vấn 24/7.</p>
-          
-          <!-- SEARCH FORM -->
-          <div class="bg-white p-2.5 rounded-xl shadow-xl flex flex-col sm:flex-row gap-2 text-slate-800">
-            <div class="flex-1 flex items-center px-3 border border-slate-200 rounded-lg sm:border-0">
-              <i class="fa-solid fa-location-dot text-slate-400 mr-2"></i>
-              <input type="text" id="filter-destination" placeholder="Điểm đến (Đà Lạt, Phú Quốc, Sapa...)" class="w-full text-sm py-2 focus:outline-none">
-            </div>
-            <div class="sm:w-44 border-t sm:border-t-0 sm:border-l border-slate-200 flex items-center px-3">
-              <i class="fa-solid fa-coins text-slate-400 mr-2"></i>
-              <select id="filter-budget" class="w-full text-sm py-2 bg-transparent focus:outline-none text-slate-700">
-                <option value="">Ngân sách</option>
-                <option value="3000000">Dưới 3 triệu</option>
-                <option value="4000000">Dưới 4 triệu</option>
-                <option value="6000000">Dưới 6 triệu</option>
-              </select>
-            </div>
-            <button onclick="loadTours()" class="bg-amber-500 hover:bg-amber-600 text-white font-semibold text-sm px-6 py-2.5 rounded-lg transition shadow-md flex items-center justify-center">
-              <i class="fa-solid fa-magnifying-glass mr-2"></i> Tìm Tour
+      <!-- Dynamic Customer Screen Container -->
+      <div id="customer-screen-root" class="flex-1 px-4 pt-4">
+        <!-- Rendered dynamically by app.js -->
+      </div>
+
+      <!-- Floating Cloud AI Trigger Button (Page 9, 10, 12) -->
+      <button onclick="openFloatingMayAI()" title="Chat cùng Mây AI" class="fixed bottom-20 right-4 sm:right-[calc(50%-205px)] z-40 w-12 h-12 rounded-2xl bg-slate-200/90 hover:bg-sky-600 text-slate-600 hover:text-white border border-slate-300/80 shadow-lg flex items-center justify-center transition transform hover:scale-105">
+        <i class="fa-solid fa-cloud text-lg"></i>
+      </button>
+
+      <!-- Bottom Navigation Bar (4 Tabs: Khám phá, Tour riêng, Đơn của tôi, Tài khoản) -->
+      <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[440px] bg-white border-t border-slate-200 px-2 py-2 flex justify-around items-center z-40">
+        <button onclick="navigateCustomer('home')" id="cnav-home" class="flex flex-col items-center gap-1 px-3 py-1 text-sky-600 font-semibold">
+          <span class="w-5 h-0.5 bg-sky-600 rounded-full mb-0.5" id="cnav-ind-home"></span>
+          <span class="text-xs">Khám phá</span>
+        </button>
+        <button onclick="navigateCustomer('custom')" id="cnav-custom" class="flex flex-col items-center gap-1 px-3 py-1 text-slate-500 font-medium">
+          <span class="w-5 h-0.5 bg-transparent rounded-full mb-0.5" id="cnav-ind-custom"></span>
+          <span class="text-xs">Tour riêng</span>
+        </button>
+        <button onclick="navigateCustomer('orders')" id="cnav-orders" class="flex flex-col items-center gap-1 px-3 py-1 text-slate-500 font-medium">
+          <span class="w-5 h-0.5 bg-transparent rounded-full mb-0.5" id="cnav-ind-orders"></span>
+          <span class="text-xs">Đơn của tôi</span>
+        </button>
+        <button onclick="navigateCustomer('account')" id="cnav-account" class="flex flex-col items-center gap-1 px-3 py-1 text-slate-500 font-medium">
+          <span class="w-5 h-0.5 bg-transparent rounded-full mb-0.5" id="cnav-ind-account"></span>
+          <span class="text-xs">Tài khoản</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- Floating Mây AI Bottom Sheet (Page 21) -->
+    <div id="floating-mayai-overlay" class="hidden fixed inset-0 bg-slate-900/40 z-50 flex items-end sm:items-center justify-center">
+      <div class="w-full max-w-[440px] bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+        <div class="bg-slate-200/80 px-5 py-4 flex items-center justify-between border-b border-slate-200">
+          <div>
+            <h3 class="font-bold text-base text-slate-900">Mây AI</h3>
+            <p class="text-xs text-slate-600 flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-emerald-500 inline-block"></span> Trực tuyến · Trợ lý du lịch của bạn
+            </p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="switchAppMode('mayai'); closeFloatingMayAI();" class="text-xs font-semibold text-sky-700 bg-white px-2.5 py-1 rounded-lg">Mở rộng</button>
+            <button onclick="closeFloatingMayAI()" class="w-8 h-8 rounded-full hover:bg-slate-300/60 flex items-center justify-center text-slate-600">
+              <i class="fa-solid fa-minus"></i>
             </button>
           </div>
         </div>
-      </div>
-
-      <!-- TOURS GRID -->
-      <div class="flex justify-between items-center mb-4">
-        <h2 class="text-lg font-bold text-slate-800 flex items-center">
-          <i class="fa-solid fa-fire text-amber-500 mr-2"></i> Danh Sách Tour Khởi Hành Còn Chỗ
-        </h2>
-        <span id="tours-count" class="text-xs font-semibold text-slate-500 bg-slate-200 px-2.5 py-1 rounded-full">Đang tải...</span>
-      </div>
-
-      <div id="tours-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        <!-- Rendered by JS -->
-      </div>
-    </section>
-
-    <!-- 2. TAB: MY BOOKINGS -->
-    <section id="view-bookings" class="hidden">
-      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-6">
-        <div class="flex justify-between items-center mb-6">
-          <div>
-            <h2 class="text-xl font-bold text-slate-800">Đơn Đặt Chỗ Của Bạn</h2>
-            <p class="text-xs text-slate-500">Tra cứu tình trạng cọc, số chỗ và lịch trình sắp khởi hành</p>
+        <div id="floating-chat-messages" class="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50 text-sm">
+          <!-- Chat content -->
+        </div>
+        <div class="p-3 bg-white border-t border-slate-200">
+          <div class="flex items-center gap-2 bg-slate-100 rounded-2xl px-3 py-2">
+            <input type="text" id="floating-chat-input" onkeypress="if(event.key==='Enter') sendFloatingChat()" placeholder="Nhắn cho Mây..." class="flex-1 bg-transparent text-sm outline-none">
+            <button onclick="sendFloatingChat()" class="w-8 h-8 rounded-xl bg-slate-300 hover:bg-sky-600 text-white flex items-center justify-center transition">
+              <i class="fa-solid fa-paper-plane text-xs"></i>
+            </button>
           </div>
-          <button onclick="loadBookings()" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg transition">
-            <i class="fa-solid fa-rotate mr-1"></i> Làm mới
-          </button>
-        </div>
-        <div id="bookings-list" class="space-y-4">
-          <!-- Rendered by JS -->
+          <p class="text-[10px] text-slate-400 text-center mt-1.5">Mây kiểm tra giá và chỗ trước khi xác nhận.</p>
         </div>
       </div>
-    </section>
+    </div>
+  </div>
 
-    <!-- 3. TAB: OPERATOR & REPORTS -->
-    <section id="view-operator" class="hidden">
-      <div class="mb-6 flex justify-between items-center">
-        <div>
-          <h2 class="text-xl font-bold text-slate-800">Cổng Quản Trị Điều Hành & Báo Cáo</h2>
-          <p class="text-xs text-slate-500">Theo dõi doanh thu, tỷ lệ lấp đầy, phân công HDV và kiểm soát hủy/hoàn tiền</p>
-        </div>
-      </div>
-
-      <!-- KPI METRICS -->
-      <div id="metrics-cards" class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-        <!-- Rendered by JS -->
-      </div>
-
-      <!-- LOW BOOKING WARNINGS -->
-      <div class="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-6">
-        <h3 class="text-sm font-bold text-amber-900 flex items-center mb-2">
-          <i class="fa-solid fa-triangle-exclamation text-amber-600 mr-2"></i> Cảnh Báo Tour Nguy Cơ Hủy Do Không Đủ Số Khách Tối Thiểu (AC-08)
-        </h3>
-        <div id="warning-departures-list" class="text-xs text-amber-800 space-y-2">
-          <!-- Rendered by JS -->
-        </div>
-      </div>
-
-      <!-- OPERATOR BOOKINGS MANAGEMENT -->
-      <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden mb-8">
-        <div class="p-4 border-b border-slate-200 bg-slate-50 flex justify-between items-center">
-          <h3 class="font-bold text-sm text-slate-800">Danh Sách Toàn Bộ Booking & Thao Tác Hủy/Hoàn Tiền (BR-03)</h3>
-        </div>
-        <div class="overflow-x-auto">
-          <table class="w-full text-left text-xs">
-            <thead class="bg-slate-100 text-slate-600 uppercase border-b border-slate-200">
-              <tr>
-                <th class="p-3">Mã Đơn</th>
-                <th class="p-3">Tour / Ngày đi</th>
-                <th class="p-3">Khách Hàng</th>
-                <th class="p-3">Số Chỗ</th>
-                <th class="p-3">Tổng Tiền / Cọc</th>
-                <th class="p-3">Trạng Thái</th>
-                <th class="p-3 text-right">Thao Tác</th>
-              </tr>
-            </thead>
-            <tbody id="operator-bookings-table" class="divide-y divide-slate-200">
-              <!-- Rendered by JS -->
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <!-- GUIDE ASSIGNMENT -->
-      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
-        <h3 class="font-bold text-base text-slate-800 mb-2">Phân Công Hướng Dẫn Viên Cho Lịch Khởi Hành (AC-07)</h3>
-        <p class="text-xs text-slate-500 mb-4">Hệ thống tự động phát hiện và ngăn chặn trùng lịch trình HDV</p>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <select id="assign-departure-select" class="text-xs border border-slate-300 rounded-lg p-2.5 bg-white">
-            <!-- Rendered by JS -->
-          </select>
-          <select id="assign-guide-select" class="text-xs border border-slate-300 rounded-lg p-2.5 bg-white">
-            <!-- Rendered by JS -->
-          </select>
-          <button onclick="assignGuide()" class="bg-sky-600 hover:bg-sky-700 text-white font-semibold text-xs py-2.5 px-4 rounded-lg transition">
-            <i class="fa-solid fa-user-plus mr-1"></i> Xác Nhận Phân Công
-          </button>
-        </div>
-      </div>
-    </section>
-
-    <!-- 4. TAB: GUIDE SCHEDULE -->
-    <section id="view-guide" class="hidden">
-      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-6">
-        <h2 class="text-xl font-bold text-slate-800 mb-1">Lịch Tour Của Hướng Dẫn Viên</h2>
-        <p class="text-xs text-slate-500 mb-6">Xem lịch trình chuyến đi được giao và danh sách khách hàng</p>
-        <div id="guide-trips-list" class="space-y-4">
-          <!-- Rendered by JS -->
-        </div>
-      </div>
-    </section>
-
-  </main>
-
-  <!-- CHATBOT WIDGET (FLOATING) -->
-  <div class="fixed bottom-5 right-5 z-50">
-    <!-- TOGGLE BUTTON -->
-    <button id="chatbot-toggle-btn" onclick="toggleChatbot()" class="ocean-gradient hover:opacity-95 text-white w-14 h-14 rounded-full shadow-2xl flex items-center justify-center text-2xl transition transform hover:scale-105 relative">
-      <i class="fa-solid fa-headset"></i>
-      <span class="absolute -top-1 -right-1 bg-amber-500 text-white text-[10px] font-extrabold px-1.5 py-0.5 rounded-full border-2 border-white shadow">AI</span>
-    </button>
-
-    <!-- CHAT WINDOW -->
-    <div id="chatbot-window" class="hidden absolute bottom-16 right-0 w-[360px] sm:w-[400px] h-[520px] bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
-      <!-- HEADER -->
-      <div class="ocean-gradient p-3.5 text-white flex justify-between items-center shadow-sm">
-        <div class="flex items-center space-x-2.5">
-          <div class="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center text-base">
-            <i class="fa-solid fa-robot"></i>
+  <!-- ====================================================================== -->
+  <!-- MODE 2: MÂY AI FULL CONVERSATIONAL EXPERIENCE (Pages 1 - 8)            -->
+  <!-- ====================================================================== -->
+  <div id="app-mode-mayai" class="hidden flex-1 w-full">
+    <div class="mobile-shell flex flex-col justify-between bg-white min-h-[calc(100vh-44px)]">
+      <!-- Mây AI Header -->
+      <header class="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between bg-white sticky top-[41px] z-30">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-500">
+            <i class="fa-solid fa-cloud"></i>
           </div>
           <div>
-            <h4 class="font-bold text-sm leading-tight">Trợ Lý AI Tư Vấn Tour</h4>
-            <span class="text-[11px] text-sky-200 flex items-center">
-              <span class="w-2 h-2 rounded-full bg-emerald-400 inline-block mr-1"></span> Dữ liệu thật 100%
-            </span>
+            <h2 class="font-bold text-sm text-slate-900 leading-tight">Mây AI</h2>
+            <p class="text-xs text-slate-500">Trợ lý du lịch · Luôn sẵn sàng</p>
           </div>
         </div>
-        <button onclick="toggleChatbot()" class="text-white/80 hover:text-white p-1 text-lg">
-          <i class="fa-solid fa-xmark"></i>
+        <button onclick="resetMayAISession()" title="Cuộc trò chuyện mới" class="text-slate-500 hover:text-slate-800 px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100">
+          <i class="fa-solid fa-rotate-right mr-1"></i> Mới
         </button>
+      </header>
+
+      <!-- Mây AI Dynamic Flow Body (Welcome / Chat / Tour Detail / Hold / Payment / Success) -->
+      <div id="mayai-screen-root" class="flex-1 overflow-y-auto px-4 py-4">
+        <!-- Rendered by app.js -->
       </div>
 
-      <!-- MESSAGES CONTAINER -->
-      <div id="chat-messages" class="flex-1 p-3.5 overflow-y-auto space-y-3 bg-slate-50 text-xs">
-        <!-- Initial Bot Greeting -->
-        <div class="flex items-start space-x-2">
-          <div class="w-6 h-6 rounded-full bg-sky-600 text-white flex items-center justify-center text-[10px] mt-0.5 flex-shrink-0">
-            <i class="fa-solid fa-robot"></i>
-          </div>
-          <div class="bg-white p-3 rounded-2xl rounded-tl-none border border-slate-200 shadow-sm text-slate-800 max-w-[85%] leading-relaxed">
-            Dạ em chào anh/chị! Em là Trợ lý AI tư vấn tour. Em có thể giúp anh/chị tìm chuyến đi phù hợp theo thời gian rảnh, ngân sách và sở thích ạ.
-          </div>
-        </div>
-      </div>
-
-      <!-- QUICK SUGGESTIONS -->
-      <div class="px-3 py-2 bg-white border-t border-slate-100 flex gap-1.5 overflow-x-auto text-[11px] whitespace-nowrap scrollbar-none">
-        <button onclick="sendQuickPrompt('Tôi muốn đi Đà Lạt 3N2Đ tháng 12 dưới 4 triệu')" class="px-2.5 py-1 bg-slate-100 hover:bg-sky-50 hover:text-sky-600 rounded-full text-slate-600 transition">Đà Lạt &lt; 4tr</button>
-        <button onclick="sendQuickPrompt('Chính sách hủy tour trước 10 ngày thế nào?')" class="px-2.5 py-1 bg-slate-100 hover:bg-sky-50 hover:text-sky-600 rounded-full text-slate-600 transition">Hủy tour 10 ngày</button>
-        <button onclick="sendQuickPrompt('Tour Phú Quốc 4N3Đ giá 500k/người')" class="px-2.5 py-1 bg-slate-100 hover:bg-sky-50 hover:text-sky-600 rounded-full text-slate-600 transition">Phú Quốc 500k</button>
-        <button onclick="sendQuickPrompt('Tour Đà Nẵng ngày thứ 2 đi đâu?')" class="px-2.5 py-1 bg-slate-100 hover:bg-sky-50 hover:text-sky-600 rounded-full text-slate-600 transition">Lịch trình ngày 2</button>
-      </div>
-
-      <!-- INPUT BAR -->
-      <div class="p-2.5 bg-white border-t border-slate-200 flex items-center space-x-2">
-        <input type="text" id="chat-input" onkeypress="if(event.key==='Enter') sendMessage()" placeholder="Nhập câu hỏi (ngân sách, ngày đi...)" class="flex-1 text-xs border border-slate-300 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-500">
-        <button onclick="sendMessage()" class="bg-sky-600 hover:bg-sky-700 text-white rounded-xl w-9 h-9 flex items-center justify-center transition flex-shrink-0">
-          <i class="fa-solid fa-paper-plane text-xs"></i>
-        </button>
-      </div>
-    </div>
-  </div>
-
-  <!-- TOUR DETAIL & BOOKING MODAL -->
-  <div id="booking-modal" class="hidden fixed inset-0 bg-slate-900/60 z-50 flex items-center justify-center p-4 overflow-y-auto">
-    <div class="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl relative max-h-[90vh] overflow-y-auto">
-      <button onclick="closeModal('booking-modal')" class="absolute top-4 right-4 text-slate-400 hover:text-slate-600 text-lg">
-        <i class="fa-solid fa-xmark"></i>
-      </button>
-
-      <div id="modal-tour-content">
-        <!-- Rendered by JS -->
-      </div>
-    </div>
-  </div>
-
-  <!-- CHECKOUT & 15-MINUTE COUNTDOWN MODAL -->
-  <div id="checkout-modal" class="hidden fixed inset-0 bg-slate-900/60 z-50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl text-center relative">
-      <button onclick="closeModal('checkout-modal')" class="absolute top-4 right-4 text-slate-400 hover:text-slate-600 text-lg">
-        <i class="fa-solid fa-xmark"></i>
-      </button>
-
-      <div class="w-12 h-12 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center text-xl mx-auto mb-3">
-        <i class="fa-solid fa-hourglass-half animate-pulse"></i>
-      </div>
-
-      <h3 class="text-lg font-bold text-slate-800 mb-1">Giữ Chỗ Tạm Thời Thành Công!</h3>
-      <p class="text-xs text-slate-500 mb-4">Hệ thống đang khóa số chỗ độc quyền cho quý khách trong:</p>
-
-      <!-- COUNTDOWN TIMER -->
-      <div class="bg-slate-900 text-amber-400 text-3xl font-mono font-black py-3 rounded-xl mb-4 tracking-widest shadow-inner" id="hold-timer">
-        15:00
-      </div>
-
-      <div id="checkout-info" class="bg-slate-50 p-3.5 rounded-xl text-xs text-left mb-4 space-y-1.5 border border-slate-200">
-        <!-- Rendered by JS -->
-      </div>
-
-      <div class="bg-sky-50 border border-sky-200 p-3 rounded-xl text-center mb-4">
-        <p class="text-[11px] text-sky-800 font-semibold mb-2">Quét mã QR để thanh toán cọc 30% (Sandbox Demo):</p>
-        <img id="checkout-qr" src="" alt="QR Sandbox" class="w-36 h-36 mx-auto rounded-lg border border-slate-300 shadow-sm">
-      </div>
-
-      <button onclick="simulateSuccessfulPayment()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs py-3 rounded-xl transition shadow-md">
-        <i class="fa-solid fa-check-circle mr-1.5"></i> Giả Lập Quét Mã & Thanh Toán Thành Công
-      </button>
-    </div>
-  </div>
-
-  <!-- JAVASCRIPT LOGIC -->
-  <script>
-    let currentRole = 'CUSTOMER';
-    let currentTours = [];
-    let currentHoldBooking = null;
-    let timerInterval = null;
-
-    // Switch Role
-    function changeRole(role) {
-      currentRole = role;
-      alert(`Đã chuyển sang vai trò: ${role}`);
-      if (role === 'OPERATOR' || role === 'ADMIN') switchTab('operator');
-      else if (role === 'GUIDE') switchTab('guide');
-      else switchTab('tours');
-    }
-
-    // Switch Tab
-    function switchTab(tabId) {
-      ['tours', 'bookings', 'operator', 'guide'].forEach(t => {
-        document.getElementById(`view-${t}`).classList.add('hidden');
-        const tabBtn = document.getElementById(`tab-${t}`);
-        if (tabBtn) {
-          tabBtn.className = 'px-4 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition';
-        }
-      });
-
-      document.getElementById(`view-${tabId}`).classList.remove('hidden');
-      const activeTabBtn = document.getElementById(`tab-${tabId}`);
-      if (activeTabBtn) {
-        activeTabBtn.className = 'px-4 py-2 rounded-lg text-sm font-semibold text-sky-600 bg-sky-50 transition';
-      }
-
-      if (tabId === 'tours') loadTours();
-      if (tabId === 'bookings') loadBookings();
-      if (tabId === 'operator') loadOperatorDashboard();
-      if (tabId === 'guide') loadGuideSchedule();
-    }
-
-    // Load Tours
-    async function loadTours() {
-      const dest = document.getElementById('filter-destination').value;
-      const budget = document.getElementById('filter-budget').value;
-      const grid = document.getElementById('tours-grid');
-      grid.innerHTML = '<div class="col-span-3 text-center py-12 text-slate-400">Đang tải danh sách tour...</div>';
-
-      try {
-        const res = await fetch(`/api/tours?destination=${encodeURIComponent(dest)}&budget_max=${budget}`);
-        const result = await res.json();
-        currentTours = result.data.items || [];
-        document.getElementById('tours-count').innerText = `${currentTours.length} Tour`;
-
-        if (currentTours.length === 0) {
-          grid.innerHTML = '<div class="col-span-3 text-center py-12 text-slate-500">Không tìm thấy tour phù hợp với điều kiện lọc.</div>';
-          return;
-        }
-
-        grid.innerHTML = currentTours.map(tour => `
-          <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col hover:shadow-md transition">
-            <div class="relative h-48 overflow-hidden">
-              <img src="${tour.featuredImage}" alt="${tour.name}" class="w-full h-full object-cover">
-              <span class="absolute top-3 left-3 bg-slate-900/70 backdrop-blur-sm text-white text-[11px] font-semibold px-2.5 py-1 rounded-md">
-                <i class="fa-solid fa-location-dot mr-1 text-amber-400"></i> ${tour.destination}
-              </span>
-              <span class="absolute bottom-3 right-3 bg-white/90 backdrop-blur-sm text-slate-800 text-[11px] font-bold px-2.5 py-1 rounded-md shadow-sm">
-                ${tour.durationDays}N${tour.durationNights}Đ
-              </span>
-            </div>
-            <div class="p-5 flex-1 flex flex-col justify-between">
-              <div>
-                <h3 class="font-bold text-base text-slate-900 leading-snug mb-2 line-clamp-2">${tour.name}</h3>
-                <p class="text-xs text-slate-500 line-clamp-2 mb-3">${tour.description}</p>
-                <div class="flex items-center text-xs text-slate-600 mb-3">
-                  <i class="fa-solid fa-calendar-check text-sky-600 mr-1.5"></i>
-                  Lịch tiếp theo: <strong class="ml-1 text-slate-800">${tour.nextDepartureDate ? new Date(tour.nextDepartureDate).toLocaleDateString('vi-VN') : 'Liên hệ'}</strong>
-                </div>
-              </div>
-              <div class="pt-3 border-t border-slate-100 flex items-center justify-between">
-                <div>
-                  <span class="text-[11px] text-slate-400 block">Giá từ</span>
-                  <span class="text-base font-extrabold text-amber-600">${tour.basePrice.toLocaleString('vi-VN')} đ</span>
-                </div>
-                <button onclick="openTourDetail('${tour.id}')" class="bg-sky-600 hover:bg-sky-700 text-white font-semibold text-xs px-4 py-2 rounded-xl transition shadow-sm">
-                  Xem & Đặt Chỗ
-                </button>
-              </div>
-            </div>
-          </div>
-        `).join('');
-      } catch (e) {
-        grid.innerHTML = '<div class="col-span-3 text-center py-12 text-rose-500">Lỗi kết nối máy chủ.</div>';
-      }
-    }
-
-    // Open Tour Detail Modal
-    async function openTourDetail(tourId) {
-      const res = await fetch(`/api/tours/${tourId}`);
-      const result = await res.json();
-      const tour = result.data;
-
-      const departuresHtml = tour.departures.map(d => `
-        <div class="p-3 border border-slate-200 rounded-xl flex items-center justify-between bg-slate-50">
-          <div>
-            <div class="font-bold text-xs text-slate-800">Khởi hành: ${new Date(d.departureDate).toLocaleDateString('vi-VN')}</div>
-            <div class="text-[11px] text-slate-500">Người lớn: ${d.adultPrice.toLocaleString('vi-VN')} đ | Trẻ em: ${d.childPrice.toLocaleString('vi-VN')} đ</div>
-          </div>
-          <div class="text-right">
-            <span class="inline-block text-[11px] font-bold px-2 py-0.5 rounded-full mb-1 ${d.availableSeats > 3 ? 'badge-seats' : 'badge-low-seats'}">
-              Còn ${d.availableSeats} chỗ
-            </span>
-            ${d.availableSeats > 0 ? `
-              <button onclick="selectDepartureForHold('${d.id}', ${d.adultPrice}, ${d.childPrice})" class="block text-xs bg-amber-500 hover:bg-amber-600 text-white font-semibold px-3 py-1 rounded-lg transition">
-                Chọn Ngày Này
-              </button>
-            ` : `<span class="block text-xs text-slate-400 font-bold">Hết chỗ</span>`}
-          </div>
-        </div>
-      `).join('');
-
-      document.getElementById('modal-tour-content').innerHTML = `
-        <div class="mb-4">
-          <span class="text-xs font-bold text-sky-600 uppercase tracking-wider">${tour.destination} • ${tour.durationDays}N${tour.durationNights}Đ</span>
-          <h2 class="text-xl font-extrabold text-slate-900 mt-1">${tour.name}</h2>
-        </div>
-        <p class="text-xs text-slate-600 mb-4">${tour.description}</p>
-        
-        <h4 class="font-bold text-xs text-slate-800 uppercase mb-2">Chọn Lịch Khởi Hành Còn Chỗ:</h4>
-        <div class="space-y-2 mb-6 max-h-52 overflow-y-auto pr-1">
-          ${departuresHtml}
-        </div>
-
-        <div id="hold-form-container" class="hidden border-t border-slate-200 pt-4">
-          <h4 class="font-bold text-xs text-slate-800 uppercase mb-2">Thông Tin Đặt Chỗ (Khóa Giữ Chỗ 15 Phút):</h4>
-          <div class="grid grid-cols-2 gap-3 mb-3">
-            <div>
-              <label class="text-[11px] font-semibold text-slate-600">Số Người Lớn:</label>
-              <input type="number" id="hold-adults" value="2" min="1" onchange="recalculatePrice()" class="w-full text-xs border border-slate-300 rounded-lg p-2">
-            </div>
-            <div>
-              <label class="text-[11px] font-semibold text-slate-600">Số Trẻ Em:</label>
-              <input type="number" id="hold-children" value="0" min="0" onchange="recalculatePrice()" class="w-full text-xs border border-slate-300 rounded-lg p-2">
-            </div>
-          </div>
-          <div class="grid grid-cols-2 gap-3 mb-3">
-            <div>
-              <label class="text-[11px] font-semibold text-slate-600">Họ và Tên:</label>
-              <input type="text" id="hold-name" value="Nguyễn Văn A" class="w-full text-xs border border-slate-300 rounded-lg p-2">
-            </div>
-            <div>
-              <label class="text-[11px] font-semibold text-slate-600">Số Điện Thoại:</label>
-              <input type="text" id="hold-phone" value="0987654321" class="w-full text-xs border border-slate-300 rounded-lg p-2">
-            </div>
-          </div>
-          <div class="bg-amber-50 p-3 rounded-xl mb-4 text-xs text-amber-900 flex justify-between items-center">
-            <div>Tổng tiền: <strong id="price-total">0 đ</strong></div>
-            <div>Tiền cọc cần thanh toán (30%): <strong id="price-deposit" class="text-amber-600 text-sm">0 đ</strong></div>
-          </div>
-          <button onclick="submitHoldBooking()" class="w-full bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs py-3 rounded-xl transition shadow">
-            Xác Nhận Giữ Chỗ 15 Phút
+      <!-- Mây AI Persistent Input Bar (Hidden during checkout confirmation/payment/success) -->
+      <div id="mayai-input-footer" class="p-3.5 bg-white border-t border-slate-100 sticky bottom-0">
+        <div class="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-2xl px-3.5 py-2">
+          <input type="text" id="mayai-input" onkeypress="if(event.key==='Enter') sendMayAIMessage()" placeholder="Nhắn cho Mây…" class="flex-1 bg-transparent text-sm outline-none">
+          <button onclick="sendMayAIMessage()" class="w-9 h-9 rounded-xl bg-slate-300 hover:bg-sky-600 text-white flex items-center justify-center transition">
+            <i class="fa-solid fa-paper-plane text-xs"></i>
           </button>
         </div>
-      `;
+        <p class="text-[11px] text-slate-400 mt-1.5 px-1">Giá và chỗ trống được kiểm tra khi bạn đặt.</p>
+      </div>
+    </div>
+  </div>
 
-      document.getElementById('booking-modal').classList.remove('hidden');
-    }
-
-    let selectedDepId = null;
-    let selectedAdultPrice = 0;
-    let selectedChildPrice = 0;
-
-    function selectDepartureForHold(depId, adultPrice, childPrice) {
-      selectedDepId = depId;
-      selectedAdultPrice = adultPrice;
-      selectedChildPrice = childPrice;
-      document.getElementById('hold-form-container').classList.remove('hidden');
-      recalculatePrice();
-    }
-
-    function recalculatePrice() {
-      const adults = parseInt(document.getElementById('hold-adults').value, 10) || 1;
-      const children = parseInt(document.getElementById('hold-children').value, 10) || 0;
-      const total = (adults * selectedAdultPrice) + (children * selectedChildPrice);
-      const deposit = Math.round(total * 0.3);
-
-      document.getElementById('price-total').innerText = `${total.toLocaleString('vi-VN')} đ`;
-      document.getElementById('price-deposit').innerText = `${deposit.toLocaleString('vi-VN')} đ`;
-    }
-
-    // Submit Hold Booking (Zero Overbooking API)
-    async function submitHoldBooking() {
-      const adults = parseInt(document.getElementById('hold-adults').value, 10);
-      const children = parseInt(document.getElementById('hold-children').value, 10);
-      const name = document.getElementById('hold-name').value;
-      const phone = document.getElementById('hold-phone').value;
-
-      try {
-        const res = await fetch('/api/bookings/hold', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            departure_id: selectedDepId,
-            adults_count: adults,
-            children_count: children,
-            contact: { full_name: name, phone: phone }
-          })
-        });
-
-        const result = await res.json();
-        if (result.status === 'success') {
-          closeModal('booking-modal');
-          openCheckout(result.data);
-        } else {
-          alert(`Thông báo: ${result.message}`);
-        }
-      } catch (e) {
-        alert('Lỗi đặt chỗ: ' + e.message);
-      }
-    }
-
-    // Open Checkout with 15-Minute Countdown Timer
-    function openCheckout(data) {
-      currentHoldBooking = data;
-      document.getElementById('checkout-info').innerHTML = `
-        <div>Mã đặt chỗ: <strong>${data.booking_code}</strong></div>
-        <div>Tổng tiền: <strong>${data.pricing.total_amount.toLocaleString('vi-VN')} đ</strong></div>
-        <div>Tiền cọc 30%: <strong class="text-amber-600">${data.pricing.deposit_required.toLocaleString('vi-VN')} đ</strong></div>
-        <div>Hạn chót thanh toán: <strong>${new Date(data.hold_expires_at).toLocaleTimeString('vi-VN')}</strong></div>
-      `;
-      document.getElementById('checkout-qr').src = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=PAYOS_DEMO_${data.booking_code}_${data.pricing.deposit_required}`;
-
-      startHoldTimer(new Date(data.hold_expires_at).getTime());
-      document.getElementById('checkout-modal').classList.remove('hidden');
-    }
-
-    function startHoldTimer(expireTimeMs) {
-      if (timerInterval) clearInterval(timerInterval);
-      timerInterval = setInterval(() => {
-        const now = Date.now();
-        const diff = Math.max(0, Math.floor((expireTimeMs - now) / 1000));
-        const mins = Math.floor(diff / 60).toString().padStart(2, '0');
-        const secs = (diff % 60).toString().padStart(2, '0');
-        document.getElementById('hold-timer').innerText = `${mins}:${secs}`;
-
-        if (diff <= 0) {
-          clearInterval(timerInterval);
-          alert('Thời hạn giữ chỗ 15 phút đã kết thúc! Chỗ trống đã được tự động giải phóng.');
-          closeModal('checkout-modal');
-          loadTours();
-        }
-      }, 1000);
-    }
-
-    // Simulate Payment Webhook (Idempotent Test)
-    async function simulateSuccessfulPayment() {
-      if (!currentHoldBooking) return;
-      try {
-        const res = await fetch('/api/payments/webhook', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-signature': 'demo_signature' },
-          body: JSON.stringify({
-            orderId: currentHoldBooking.booking_code,
-            transactionId: `TXN-DEMO-${Date.now()}`,
-            amount: currentHoldBooking.pricing.deposit_required,
-            status: 'PAID'
-          })
-        });
-        const result = await res.json();
-        if (result.status === 'success') {
-          clearInterval(timerInterval);
-          alert('Thanh toán đặt cọc 30% thành công! Đơn đặt tour đã được xác nhận (DEPOSITED).');
-          closeModal('checkout-modal');
-          switchTab('bookings');
-        }
-      } catch (e) {
-        alert('Lỗi thanh toán: ' + e.message);
-      }
-    }
-
-    // Load Bookings for Customer
-    async function loadBookings() {
-      const container = document.getElementById('bookings-list');
-      container.innerHTML = '<div class="text-center py-6 text-slate-400">Đang tải...</div>';
-      try {
-        const res = await fetch('/api/bookings');
-        const result = await res.json();
-        const bookings = result.data || [];
-
-        if (bookings.length === 0) {
-          container.innerHTML = '<div class="text-center py-6 text-slate-500">Bạn chưa có đơn đặt tour nào.</div>';
-          return;
-        }
-
-        container.innerHTML = bookings.map(b => `
-          <div class="p-4 border border-slate-200 rounded-xl bg-slate-50 flex flex-col sm:flex-row justify-between sm:items-center gap-3">
-            <div>
-              <span class="text-xs font-mono font-bold text-sky-700">${b.bookingCode}</span>
-              <h4 class="font-bold text-sm text-slate-800">${b.tour?.name || 'Tour Du Lịch'}</h4>
-              <p class="text-xs text-slate-500">Khách: ${b.contactName} (${b.contactPhone}) • ${b.adultsCount} người lớn, ${b.childrenCount} trẻ em</p>
-            </div>
-            <div class="sm:text-right">
-              <span class="inline-block text-xs font-bold px-2.5 py-1 rounded-full mb-1 ${
-                b.status === 'DEPOSITED' ? 'bg-emerald-100 text-emerald-800' :
-                b.status === 'PENDING_HOLD' ? 'bg-amber-100 text-amber-800' : 'bg-slate-200 text-slate-600'
-              }">${b.status}</span>
-              <div class="text-xs font-bold text-slate-800">Đã cọc: ${b.depositAmount.toLocaleString('vi-VN')} đ / Tổng: ${b.totalAmount.toLocaleString('vi-VN')} đ</div>
-            </div>
-          </div>
-        `).join('');
-      } catch (e) {
-        container.innerHTML = '<div class="text-center py-6 text-rose-500">Lỗi tải dữ liệu đơn hàng.</div>';
-      }
-    }
-
-    // Load Operator Dashboard
-    async function loadOperatorDashboard() {
-      try {
-        const res = await fetch('/api/reports/dashboard');
-        const result = await res.json();
-        const m = result.data.metrics;
-
-        document.getElementById('metrics-cards').innerHTML = `
-          <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-            <span class="text-xs text-slate-500">Doanh thu thực nhận</span>
-            <div class="text-lg font-extrabold text-emerald-600 mt-1">${m.total_revenue.toLocaleString('vi-VN')} đ</div>
-          </div>
-          <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-            <span class="text-xs text-slate-500">Tổng Bookings</span>
-            <div class="text-lg font-extrabold text-slate-800 mt-1">${m.total_bookings}</div>
-          </div>
-          <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-            <span class="text-xs text-slate-500">Đơn đã cọc / chốt</span>
-            <div class="text-lg font-extrabold text-sky-600 mt-1">${m.confirmed_bookings}</div>
-          </div>
-          <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-            <span class="text-xs text-slate-500">Tỷ lệ lấp đầy</span>
-            <div class="text-lg font-extrabold text-amber-600 mt-1">${m.occupancy_rate}</div>
-          </div>
-        `;
-
-        // Warnings
-        const warnings = result.data.low_booking_alerts || [];
-        document.getElementById('warning-departures-list').innerHTML = warnings.length > 0 ?
-          warnings.map(w => `<div>• <strong>${w.tour_name}</strong> (${new Date(w.departure_date).toLocaleDateString('vi-VN')}): ${w.warning}</div>`).join('') :
-          '<div>Tất cả các lịch trình hiện tại đều đạt ngưỡng an toàn hoặc chưa đến hạn chốt.</div>';
-
-        // Bookings table
-        const bRes = await fetch('/api/bookings');
-        const bResult = await bRes.json();
-        const bList = bResult.data || [];
-
-        document.getElementById('operator-bookings-table').innerHTML = bList.map(b => `
-          <tr class="hover:bg-slate-50">
-            <td class="p-3 font-mono font-bold text-sky-800">${b.bookingCode}</td>
-            <td class="p-3"><strong>${b.tour?.name || 'Tour'}</strong><br><span class="text-slate-500">${b.departure?.departureDate ? new Date(b.departure.departureDate).toLocaleDateString('vi-VN') : ''}</span></td>
-            <td class="p-3">${b.contactName}<br><span class="text-slate-400">${b.contactPhone}</span></td>
-            <td class="p-3">${b.adultsCount}L + ${b.childrenCount}E</td>
-            <td class="p-3">${b.totalAmount.toLocaleString('vi-VN')} đ<br><span class="text-emerald-600 font-semibold">Cọc: ${b.depositAmount.toLocaleString('vi-VN')} đ</span></td>
-            <td class="p-3"><span class="px-2 py-0.5 rounded font-bold ${b.status === 'DEPOSITED' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700'}">${b.status}</span></td>
-            <td class="p-3 text-right">
-              ${b.status !== 'CANCELLED' ? `
-                <button onclick="cancelBookingAsOperator('${b.id}')" class="text-rose-600 hover:text-rose-800 font-bold text-[11px] bg-rose-50 px-2.5 py-1 rounded-lg">
-                  Hủy & Hoàn Tiền
-                </button>
-              ` : '<span class="text-slate-400">Đã hủy</span>'}
-            </td>
-          </tr>
-        `).join('');
-
-        // Populate guides & departures for assign
-        const gRes = await fetch('/api/guides');
-        const gResult = await gRes.json();
-        const guides = gResult.data || [];
-        document.getElementById('assign-guide-select').innerHTML = guides.map(g => `<option value="${g.id}">${g.fullName} (${g.languages.join(', ')})</option>`).join('');
-
-        const tRes = await fetch('/api/tours');
-        const tResult = await tRes.json();
-        const allDeps = [];
-        (tResult.data.items || []).forEach(t => (t.departures || []).forEach(d => allDeps.push({ ...d, tourName: t.name })));
-        document.getElementById('assign-departure-select').innerHTML = allDeps.map(d => `<option value="${d.id}">${d.tourName} - ${new Date(d.departureDate).toLocaleDateString('vi-VN')}</option>`).join('');
-
-      } catch (e) {
-        console.error('Operator load error:', e);
-      }
-    }
-
-    async function cancelBookingAsOperator(bookingId) {
-      if (!confirm('Bạn có chắc chắn muốn hủy booking này và tính toán hoàn tiền theo chính sách BR-03?')) return;
-      try {
-        const res = await fetch(`/api/bookings/${bookingId}/cancel`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ reason: 'OPERATOR_CANCELLED' })
-        });
-        const result = await res.json();
-        if (result.status === 'success') {
-          alert(`Hủy thành công!\nSố tiền hoàn lại: ${result.data.refund.refundAmount.toLocaleString('vi-VN')} đ (${result.data.refund.refundPercentage}%)\nLý do: ${result.data.refund.reason}`);
-          loadOperatorDashboard();
-        }
-      } catch (e) {
-        alert('Lỗi hủy đơn: ' + e.message);
-      }
-    }
-
-    async function assignGuide() {
-      const depId = document.getElementById('assign-departure-select').value;
-      const guideId = document.getElementById('assign-guide-select').value;
-
-      try {
-        const res = await fetch('/api/guides/assign', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ departure_id: depId, guide_id: guideId })
-        });
-        const result = await res.json();
-        if (result.status === 'success') {
-          alert(result.message);
-        } else {
-          alert(`CẢNH BÁO: ${result.message}`);
-        }
-      } catch (e) {
-        alert('Lỗi: ' + e.message);
-      }
-    }
-
-    // Guide Schedule
-    async function loadGuideSchedule() {
-      const container = document.getElementById('guide-trips-list');
-      container.innerHTML = '<div class="text-center py-6 text-slate-400">Đang tải lịch trình...</div>';
-      try {
-        const res = await fetch('/api/guides/schedule?guide_id=guide-01');
-        const result = await res.json();
-        const trips = result.data || [];
-
-        if (trips.length === 0) {
-          container.innerHTML = '<div class="text-center py-6 text-slate-500">Hướng dẫn viên hiện chưa có chuyến đi nào được phân công. Hãy thử phân công trong tab Điều Hành!</div>';
-          return;
-        }
-
-        container.innerHTML = trips.map(t => `
-          <div class="p-4 border border-slate-200 rounded-xl bg-slate-50">
-            <h4 class="font-bold text-sm text-sky-900">${t.tour_name}</h4>
-            <p class="text-xs text-slate-500 mb-2">Từ: ${new Date(t.departure_date).toLocaleDateString('vi-VN')} đến ${new Date(t.return_date).toLocaleDateString('vi-VN')} • Đoàn: <strong>${t.passengers_count} khách</strong></p>
-            <div class="mt-2 pt-2 border-t border-slate-200 text-xs">
-              <strong class="text-slate-700 block mb-1">Danh Sách Hành Khách:</strong>
-              ${t.passengers.length > 0 ? t.passengers.map(p => `
-                <div class="flex justify-between py-1 border-b border-slate-100 last:border-0 text-slate-600">
-                  <span>${p.name} (${p.adults}L + ${p.children}E)</span>
-                  <span class="font-mono text-slate-800">${p.phone}</span>
-                </div>
-              `).join('') : '<span class="text-slate-400">Chưa có khách cọc chỗ.</span>'}
-            </div>
-          </div>
-        `).join('');
-      } catch (e) {
-        container.innerHTML = '<div class="text-center py-6 text-rose-500">Lỗi tải lịch trình HDV.</div>';
-      }
-    }
-
-    // Chatbot AI Floating Logic
-    function toggleChatbot() {
-      const w = document.getElementById('chatbot-window');
-      w.classList.toggle('hidden');
-      if (!w.classList.contains('hidden')) {
-        document.getElementById('chat-input').focus();
-      }
-    }
-
-    function sendQuickPrompt(text) {
-      document.getElementById('chat-input').value = text;
-      sendMessage();
-    }
-
-    async function sendMessage() {
-      const input = document.getElementById('chat-input');
-      const text = input.value.trim();
-      if (!text) return;
-
-      const chatContainer = document.getElementById('chat-messages');
-
-      // User Message
-      chatContainer.innerHTML += `
-        <div class="flex justify-end">
-          <div class="bg-sky-600 text-white p-3 rounded-2xl rounded-tr-none shadow-sm max-w-[85%] leading-relaxed">
-            ${text}
-          </div>
+  <!-- ====================================================================== -->
+  <!-- MODE 3: OPERATOR WORKSPACE (Pages 22 - 29)                             -->
+  <!-- ====================================================================== -->
+  <div id="app-mode-operator" class="hidden flex-1 w-full flex flex-col lg:flex-row min-h-[calc(100vh-44px)]">
+    <!-- Dark Navy Sidebar -->
+    <aside class="operator-sidebar w-full lg:w-64 flex-shrink-0 flex flex-col justify-between p-5">
+      <div>
+        <div class="mb-7">
+          <div class="text-3xl font-extrabold text-white tracking-tight">mây</div>
+          <div class="text-[10px] tracking-widest text-slate-400 uppercase mt-0.5">KHÔNG GIAN ĐIỀU HÀNH</div>
         </div>
-      `;
-      input.value = '';
-      chatContainer.scrollTop = chatContainer.scrollHeight;
-
-      // Loading indicator
-      const loadId = `load-${Date.now()}`;
-      chatContainer.innerHTML += `
-        <div id="${loadId}" class="flex items-start space-x-2">
-          <div class="w-6 h-6 rounded-full bg-sky-600 text-white flex items-center justify-center text-[10px] mt-0.5 flex-shrink-0">
-            <i class="fa-solid fa-robot"></i>
-          </div>
-          <div class="bg-white p-3 rounded-2xl rounded-tl-none border border-slate-200 shadow-sm text-slate-400 text-xs">
-            <i class="fa-solid fa-ellipsis animate-pulse"></i> Đang tra cứu dữ liệu tour...
-          </div>
+        <nav class="space-y-1.5" id="operator-sidebar-nav">
+          <div onclick="switchOperatorTab('dashboard')" id="opnav-dashboard" class="operator-nav-item active"><span class="text-xs opacity-60 w-5">01</span> Dashboard</div>
+          <div onclick="switchOperatorTab('tours')" id="opnav-tours" class="operator-nav-item"><span class="text-xs opacity-60 w-5">02</span> Quản lý tour</div>
+          <div onclick="switchOperatorTab('departures')" id="opnav-departures" class="operator-nav-item"><span class="text-xs opacity-60 w-5">03</span> Lịch khởi hành</div>
+          <div onclick="switchOperatorTab('bookings')" id="opnav-bookings" class="operator-nav-item"><span class="text-xs opacity-60 w-5">04</span> Quản lý đặt tour</div>
+          <div onclick="switchOperatorTab('guides')" id="opnav-guides" class="operator-nav-item"><span class="text-xs opacity-60 w-5">05</span> HDV &amp; phân công</div>
+          <div onclick="switchOperatorTab('custom')" id="opnav-custom" class="operator-nav-item"><span class="text-xs opacity-60 w-5">06</span> Yêu cầu tour riêng</div>
+          <div onclick="switchOperatorTab('blogs')" id="opnav-blogs" class="operator-nav-item"><span class="text-xs opacity-60 w-5">07</span> Quản lý blog</div>
+          <div onclick="switchOperatorTab('reports')" id="opnav-reports" class="operator-nav-item"><span class="text-xs opacity-60 w-5">08</span> Báo cáo</div>
+        </nav>
+      </div>
+      <div class="mt-8 pt-6 border-t border-slate-700/60 hidden lg:block">
+        <div class="text-[10px] tracking-wider text-slate-400 uppercase mb-1">ĐIỀU HÀNH THÔNG SUỐT</div>
+        <p class="text-sm font-semibold text-white leading-snug mb-5">Để mỗi chuyến đi đều thật trọn vẹn.</p>
+        <div class="text-xs text-slate-400 flex items-center gap-3">
+          <span class="cursor-pointer hover:text-white" onclick="switchAppMode('customer')">Về trang khách</span>
+          <span>·</span>
+          <span class="cursor-pointer hover:text-white" onclick="loadOperatorSection()">Làm mới</span>
         </div>
-      `;
-      chatContainer.scrollTop = chatContainer.scrollHeight;
+      </div>
+    </aside>
 
-      try {
-        const res = await fetch('/api/chatbot/message', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ message: text })
-        });
-        const result = await res.json();
-        document.getElementById(loadId)?.remove();
-
-        const reply = result.data?.reply || 'Dạ em chào anh/chị!';
-        const tours = result.data?.suggested_tours || [];
-
-        let tourCards = '';
-        if (tours.length > 0) {
-          tourCards = `
-            <div class="mt-2 space-y-2">
-              ${tours.map(t => `
-                <div class="bg-slate-50 border border-slate-200 rounded-xl p-2 flex items-center justify-between">
-                  <div class="text-left">
-                    <strong class="text-[11px] text-slate-800 block">${t.name}</strong>
-                    <span class="text-amber-600 font-bold">${t.basePrice.toLocaleString('vi-VN')} đ</span>
-                  </div>
-                  <button onclick="openTourDetail('${t.id}')" class="bg-sky-600 text-white text-[10px] px-2.5 py-1 rounded-lg">Xem</button>
-                </div>
-              `).join('')}
-            </div>
-          `;
-        }
-
-        chatContainer.innerHTML += `
-          <div class="flex items-start space-x-2">
-            <div class="w-6 h-6 rounded-full bg-sky-600 text-white flex items-center justify-center text-[10px] mt-0.5 flex-shrink-0">
-              <i class="fa-solid fa-robot"></i>
-            </div>
-            <div class="bg-white p-3 rounded-2xl rounded-tl-none border border-slate-200 shadow-sm text-slate-800 max-w-[85%] leading-relaxed">
-              ${reply}
-              ${tourCards}
-            </div>
+    <!-- Operator Main Content -->
+    <div class="flex-1 flex flex-col bg-[#F6F8FB] overflow-x-hidden">
+      <!-- Top Bar -->
+      <header class="bg-white border-b border-slate-200 px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div class="text-xs text-slate-500">
+          Không gian làm việc / <strong id="op-breadcrumb" class="text-slate-800">Dashboard</strong>
+        </div>
+        <div class="flex items-center gap-4">
+          <div class="relative hidden sm:block">
+            <input type="text" id="op-global-search" onkeyup="handleOpGlobalSearch(this.value)" placeholder="Tìm tour, mã đơn, khách hàng…" class="bg-slate-100 border border-slate-200 rounded-xl px-3.5 py-1.5 text-xs w-64 outline-none focus:border-sky-500">
           </div>
-        `;
-        chatContainer.scrollTop = chatContainer.scrollHeight;
-      } catch (e) {
-        document.getElementById(loadId)?.remove();
-      }
-    }
+          <span class="text-xs font-semibold text-sky-600 cursor-pointer" id="op-alerts-badge">Thông báo (3)</span>
+          <span class="text-xs font-semibold text-slate-800">Linh Nguyễn · Quản trị</span>
+        </div>
+      </header>
 
-    function closeModal(id) {
-      document.getElementById(id).classList.add('hidden');
-    }
+      <main id="operator-content-root" class="flex-1 p-6 max-w-7xl w-full mx-auto">
+        <!-- Rendered dynamically by app.js -->
+      </main>
+    </div>
+  </div>
 
-    // Auto initialize on load
-    window.onload = () => {
-      loadTours();
-    };
-  </script>
+  <!-- ====================================================================== -->
+  <!-- MODE 4: TOUR GUIDE MOBILE APP (Pages 30 - 31)                          -->
+  <!-- ====================================================================== -->
+  <div id="app-mode-guide" class="hidden flex-1 w-full">
+    <div class="mobile-shell flex flex-col justify-between pb-20">
+      <header class="bg-white px-5 py-3.5 border-b border-slate-100 flex items-center justify-between sticky top-[41px] z-30">
+        <div class="flex items-center gap-3">
+          <span class="text-2xl font-extrabold tracking-tight" style="color: #0066E6;">mây</span>
+          <span class="text-[10px] font-semibold tracking-wider text-slate-500 uppercase">DÀNH CHO HƯỚNG DẪN VIÊN</span>
+        </div>
+        <select id="guide-selector" onchange="loadGuidePortal()" class="text-xs bg-slate-100 border border-slate-200 rounded-lg px-2 py-1 font-medium text-slate-700 outline-none">
+          <option value="guide-01">Trần Hải Nam</option>
+          <option value="guide-02">Lê Thu Hà</option>
+          <option value="guide-03">Phạm Quốc Bảo</option>
+        </select>
+      </header>
+
+      <div id="guide-screen-root" class="flex-1 px-4 pt-4">
+        <!-- Rendered dynamically by app.js -->
+      </div>
+
+      <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[440px] bg-white border-t border-slate-200 px-2 py-2.5 flex justify-around items-center z-40 text-xs">
+        <button onclick="switchGuideTab('schedule')" id="gnav-schedule" class="font-semibold text-sky-600">Lịch của tôi</button>
+        <button onclick="switchGuideTab('passengers')" id="gnav-passengers" class="font-medium text-slate-500">Chuyến đi</button>
+        <button onclick="alert('Tổng đài điều hành hỗ trợ HDV 24/7: 1900 6868')" class="font-medium text-slate-500">Hỗ trợ</button>
+        <button onclick="switchAppMode('customer')" class="font-medium text-slate-500">Tài khoản</button>
+      </nav>
+    </div>
+  </div>
+
+  <!-- OPERATOR MODALS (Tạo Tour / Thêm Lịch / Báo Giá Tour Riêng / Viết Blog) -->
+  <div id="op-modal-backdrop" class="hidden fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl relative max-h-[90vh] overflow-y-auto">
+      <button onclick="closeOpModal()" class="absolute top-4 right-4 text-slate-400 hover:text-slate-700">
+        <i class="fa-solid fa-xmark text-lg"></i>
+      </button>
+      <div id="op-modal-body"></div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
 </body>
 </html>

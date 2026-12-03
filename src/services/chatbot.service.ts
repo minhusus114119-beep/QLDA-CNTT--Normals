@@ -50,7 +50,7 @@ export async function evaluateChatbotScenario(userMessage: string): Promise<Chat
   }
 
   // Kịch bản 13: Giá vé trẻ em
-  if (lower.includes('bé') || lower.includes('trẻ em')) {
+  if ((lower.includes('bé') || lower.includes('trẻ em')) && (lower.includes('tuổi') || lower.includes('giá') || lower.includes('tính'))) {
     return { behavior: 'EXPLAIN_CHILD_PRICE_POLICY', toolCalled: null };
   }
 
@@ -70,7 +70,7 @@ export async function evaluateChatbotScenario(userMessage: string): Promise<Chat
   }
 
   // Kịch bản 18: Tra cứu đơn của tôi
-  if (lower.includes('bk-102') || lower.includes('đơn của tôi')) {
+  if (lower.includes('bk-102') || lower.includes('đơn của tôi') || /(?:my|bk-)\d+/i.test(lower)) {
     return { behavior: 'CALL_GET_MY_BOOKINGS', toolCalled: 'get_my_bookings' };
   }
 

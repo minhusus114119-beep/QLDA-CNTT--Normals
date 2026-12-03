@@ -1,10 +1,13 @@
 /**
  * Controller Thanh Toán & Webhook (Payment Controller)
+ * Hỗ trợ: Thanh toán cọc 30%, Thanh toán phần còn lại 70%, Chữ ký HMAC, Idempotency, Hoàn tiền nếu hết chỗ muộn
  */
 
 const db = require('../config/database');
 const env = require('../config/env');
 const BookingModel = require('../models/booking.model');
+const TourModel = require('../models/tour.model');
+const EmailService = require('../services/email.service');
 const { BookingStatus } = require('../services/booking.service');
 const { verifyWebhookSignature, handlePaymentWebhook } = require('../services/payment.service');
 
@@ -20,8 +23,6 @@ const PaymentController = {
 
       const amount = payment_type === 'DEPOSIT' ? booking.depositAmount : booking.remainingAmount;
       const orderId = booking.bookingCode;
-
-      // Sinh URL sandbox giả lập PayOS/VNPay
       const checkoutUrl = `/sandbox-pay.html?orderId=${orderId}&amount=${amount}&type=${payment_type}`;
 
       return res.json({
@@ -44,7 +45,7 @@ const PaymentController = {
       const payload = req.body;
       const signature = req.headers['x-signature'] || 'demo_signature';
 
-      // 1. Xác thực chữ ký nếu không phải demo
+      // 1. Xác thực chữ ký nếu không phải chế độ demo
       if (signature !== 'demo_signature') {
         const isValid = verifyWebhookSignature(payload, signature, env.WEBHOOK_SECRET);
         if (!isValid) {
@@ -58,31 +59,55 @@ const PaymentController = {
       }
 
       db.load();
-      const existingTransactions = db.data.payments;
+      const existingTransactions = db.data.payments || [];
+      const txnId = payload.transactionId || `TXN-${Date.now()}`;
+      const paymentType = payload.paymentType || payload.payment_type || (booking.status === BookingStatus.DEPOSITED ? 'REMAINING' : 'DEPOSIT');
 
-      const result = handlePaymentWebhook(booking, {
-        orderId: payload.orderId || payload.order_id,
-        transactionId: payload.transactionId || `TXN-${Date.now()}`,
-        amount: payload.amount,
-        status: payload.status || 'PAID'
-      }, existingTransactions);
+      const result = handlePaymentWebhook(
+        booking,
+        {
+          orderId: payload.orderId || payload.order_id,
+          transactionId: txnId,
+          amount: payload.amount,
+          status: payload.status || 'PAID'
+        },
+        existingTransactions
+      );
 
       if (result.isNewTransaction) {
-        // Cập nhật trạng thái
-        BookingModel.updateStatus(booking.id, BookingStatus.DEPOSITED);
+        let nextStatus = paymentType === 'REMAINING' ? BookingStatus.PAID_FULL : BookingStatus.DEPOSITED;
 
-        // Lưu giao dịch
+        // Xử lý Edge Case: Thanh toán muộn sau khi giữ chỗ đã hết hạn (HOLD_EXPIRED)
+        if (booking.status === BookingStatus.HOLD_EXPIRED) {
+          const dep = TourModel.findDepartureById(booking.departureId);
+          const needed = (booking.adultsCount || 0) + (booking.childrenCount || 0);
+          if (!dep || dep.availableSeats < needed) {
+            nextStatus = BookingStatus.REFUNDED;
+            result.autoRefundedDueToLatePayment = true;
+          }
+        }
+
+        BookingModel.updateStatus(booking.id, nextStatus);
+        result.updatedBookingStatus = nextStatus;
+
+        db.load();
         db.data.payments.push({
           id: `pay-${Date.now()}`,
           bookingId: booking.id,
-          transactionId: payload.transactionId || `TXN-${Date.now()}`,
-          paymentType: 'DEPOSIT',
-          gateway: 'PAYOS',
+          transactionId: txnId,
+          paymentType: nextStatus === BookingStatus.REFUNDED ? 'REFUND' : paymentType,
+          gateway: payload.gateway || 'PAYOS',
           amount: payload.amount,
           status: 'SUCCESS',
           createdAt: new Date().toISOString()
         });
         db.save();
+
+        if (nextStatus === BookingStatus.REFUNDED) {
+          EmailService.sendRefundOrCancellationNotice(booking, { refundAmount: payload.amount });
+        } else {
+          EmailService.sendBookingConfirmation(booking, paymentType);
+        }
       }
 
       return res.json({

@@ -23,9 +23,10 @@ function calculateAvailableSeats(maxSeats, bookings, now = new Date()) {
       continue;
     }
 
+    const expMs = new Date(booking.holdExpiresAt).getTime();
     if (
       booking.status === BookingStatus.PENDING_HOLD &&
-      booking.holdExpiresAt.getTime() <= now.getTime()
+      expMs <= now.getTime()
     ) {
       continue;
     }
@@ -37,7 +38,7 @@ function calculateAvailableSeats(maxSeats, bookings, now = new Date()) {
 }
 
 function isHoldExpired(holdExpiresAt, checkTime = new Date()) {
-  return checkTime.getTime() > holdExpiresAt.getTime();
+  return new Date(checkTime).getTime() > new Date(holdExpiresAt).getTime();
 }
 
 function expirePendingHolds(bookings, currentTime = new Date()) {

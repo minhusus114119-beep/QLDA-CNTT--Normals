@@ -8,53 +8,100 @@ const { calculateAvailableSeats } = require('../services/booking.service');
 const TourModel = {
   findAll(filters = {}) {
     db.load();
-    let tours = [...db.data.tours];
+    const now = new Date();
 
-    // Lọc theo điểm đến
-    if (filters.destination) {
+    let tours = db.data.tours.map(t => {
+      const departures = db.data.departures
+        .filter(d => d.tourId === t.id && new Date(d.departureDate) > now)
+        .map(d => {
+          const bookings = db.data.bookings.filter(b => b.departureId === d.id);
+          const availableSeats = calculateAvailableSeats(d.maxSeats, bookings, now);
+          const assignment = (db.data.guideAssignments || []).find(a => a.departureId === d.id);
+          const guide = assignment ? (db.data.guides || []).find(g => g.id === assignment.guideId) : null;
+          return {
+            ...d,
+            availableSeats,
+            bookedSeats: d.maxSeats - availableSeats,
+            guideName: guide ? guide.fullName : null,
+            guideId: guide ? guide.id : null
+          };
+        })
+        .sort((a, b) => new Date(a.departureDate) - new Date(b.departureDate));
+
+      const totalAvailable = departures.reduce((sum, d) => sum + d.availableSeats, 0);
+
+      return {
+        ...t,
+        departures,
+        totalAvailableSeats: totalAvailable,
+        nextDepartureDate: departures[0]?.departureDate || null
+      };
+    });
+
+    // Lọc theo điểm đến hoặc tên tour
+    if (filters.destination && filters.destination !== 'Tất cả') {
       const destLower = filters.destination.toLowerCase();
-      tours = tours.filter(t => t.destination.toLowerCase().includes(destLower) || t.name.toLowerCase().includes(destLower));
+      tours = tours.filter(
+        t =>
+          t.destination.toLowerCase().includes(destLower) ||
+          t.name.toLowerCase().includes(destLower)
+      );
     }
 
-    // Lọc theo số ngày
+    // Lọc theo danh mục (Biển đảo, Núi rừng, Văn hóa)
+    if (filters.category && filters.category !== 'Tất cả') {
+      tours = tours.filter(t => t.category === filters.category);
+    }
+
+    // Lọc theo số ngày cụ thể hoặc khoảng thời lượng (1-2, 3-4, 5+)
     if (filters.durationDays) {
       tours = tours.filter(t => t.durationDays === parseInt(filters.durationDays, 10));
     }
+    if (filters.durationRange) {
+      if (filters.durationRange === '1-2') {
+        tours = tours.filter(t => t.durationDays >= 1 && t.durationDays <= 2);
+      } else if (filters.durationRange === '3-4') {
+        tours = tours.filter(t => t.durationDays >= 3 && t.durationDays <= 4);
+      } else if (filters.durationRange === '5+') {
+        tours = tours.filter(t => t.durationDays >= 5);
+      }
+    }
 
-    // Lọc theo ngân sách tối đa
+    // Lọc theo khoảng ngân sách
+    if (filters.budgetMin) {
+      const min = parseInt(filters.budgetMin, 10);
+      tours = tours.filter(t => t.basePrice >= min);
+    }
     if (filters.budgetMax) {
       const max = parseInt(filters.budgetMax, 10);
       tours = tours.filter(t => t.basePrice <= max);
     }
 
-    // Gắn thêm thông tin lịch khởi hành gần nhất & số chỗ còn
-    const now = new Date();
-    return tours.map(t => {
-      const departures = db.data.departures.filter(d => d.tourId === t.id && new Date(d.departureDate) > now);
-      const departuresWithSeats = departures.map(d => {
-        const bookings = db.data.bookings.filter(b => b.departureId === d.id);
-        const availableSeats = calculateAvailableSeats(d.maxSeats, bookings, now);
-        return {
-          ...d,
-          availableSeats
-        };
-      });
+    // Lọc chỉ tour còn chỗ
+    if (filters.onlyAvailable === 'true' || filters.onlyAvailable === true) {
+      tours = tours.filter(t => t.totalAvailableSeats > 0);
+    }
 
-      // Lọc tour còn chỗ nếu có yêu cầu
-      const totalAvailable = departuresWithSeats.reduce((sum, d) => sum + d.availableSeats, 0);
+    // Lọc theo trạng thái mở bán (cho trang khách)
+    if (filters.status) {
+      tours = tours.filter(t => (t.status || 'Đang mở bán') === filters.status);
+    }
 
-      return {
-        ...t,
-        departures: departuresWithSeats,
-        totalAvailableSeats: totalAvailable,
-        nextDepartureDate: departures[0]?.departureDate || null
-      };
-    });
+    // Sắp xếp
+    if (filters.sort === 'price_asc') {
+      tours.sort((a, b) => a.basePrice - b.basePrice);
+    } else if (filters.sort === 'price_desc') {
+      tours.sort((a, b) => b.basePrice - a.basePrice);
+    } else if (filters.sort === 'popular') {
+      tours.sort((a, b) => (b.reviewsCount || 0) - (a.reviewsCount || 0));
+    }
+
+    return tours;
   },
 
   findById(id) {
     db.load();
-    const tour = db.data.tours.find(t => t.id === id || t.slug === id);
+    const tour = db.data.tours.find(t => t.id === id || t.slug === id || t.code === id);
     if (!tour) return null;
 
     const now = new Date();
@@ -65,9 +112,11 @@ const TourModel = {
         const availableSeats = calculateAvailableSeats(d.maxSeats, bookings, now);
         return {
           ...d,
-          availableSeats
+          availableSeats,
+          bookedSeats: d.maxSeats - availableSeats
         };
-      });
+      })
+      .sort((a, b) => new Date(a.departureDate) - new Date(b.departureDate));
 
     return {
       ...tour,
@@ -93,9 +142,17 @@ const TourModel = {
 
   create(tourData) {
     db.load();
+    const code = tourData.code || `TR${String(db.data.tours.length + 1).padStart(2, '0')}`;
     const newTour = {
       id: `tour-${Date.now()}`,
+      code,
       slug: tourData.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+      category: tourData.category || 'Biển đảo',
+      departureCity: tourData.departureCity || 'TP.HCM',
+      rating: 5.0,
+      reviewsCount: 0,
+      bookedCustomersCount: 0,
+      status: tourData.status || 'Đang mở bán',
       ...tourData,
       createdAt: new Date().toISOString()
     };
@@ -108,6 +165,7 @@ const TourModel = {
     db.load();
     const newDep = {
       id: `dep-${Date.now()}`,
+      code: depData.code || `DEP${String(db.data.departures.length + 10)}`,
       status: 'OPEN',
       ...depData,
       createdAt: new Date().toISOString()

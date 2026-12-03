@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node src/server.js",
-    "test": "node tests/test-runner.js",
+    "test": "node tests/test-runner.js && node tests/integration/mvc-e2e.test.js",
     "seed": "node src/seed/seed.js"
   },
   "keywords": [

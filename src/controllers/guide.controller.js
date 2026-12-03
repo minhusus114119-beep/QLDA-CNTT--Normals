@@ -1,5 +1,5 @@
 /**
- * Controller Quản Lý Hướng Dẫn Viên & Phân Công (Guide Controller)
+ * Controller Quản Lý Hướng Dẫn Viên, Phân Công & Điểm Danh Hành Khách (Guide Controller)
  */
 
 const db = require('../config/database');
@@ -9,7 +9,14 @@ const GuideController = {
   list(req, res) {
     try {
       db.load();
-      return res.json({ status: 'success', data: db.data.guides });
+      const guides = (db.data.guides || []).map(g => {
+        const assignedCount = (db.data.guideAssignments || []).filter(a => a.guideId === g.id).length;
+        return {
+          ...g,
+          assignedCount
+        };
+      });
+      return res.json({ status: 'success', data: guides });
     } catch (err) {
       return res.status(500).json({ status: 'error', message: err.message });
     }
@@ -29,7 +36,7 @@ const GuideController = {
 
       // Kiểm tra trùng lịch
       const guideAssignments = db.data.guideAssignments
-        .filter(a => a.guideId === guide.id)
+        .filter(a => a.guideId === guide.id && a.departureId !== departure.id)
         .map(a => {
           const dep = db.data.departures.find(d => d.id === a.departureId);
           const tour = dep ? db.data.tours.find(t => t.id === dep.tourId) : null;
@@ -55,7 +62,9 @@ const GuideController = {
         });
       }
 
-      // Phân công thành công
+      // Thay thế phân công cũ nếu lịch đã có HDV khác
+      db.data.guideAssignments = db.data.guideAssignments.filter(a => a.departureId !== departure.id);
+
       const newAssign = {
         id: `assign-${Date.now()}`,
         guideId: guide.id,
@@ -67,7 +76,7 @@ const GuideController = {
 
       return res.status(201).json({
         status: 'success',
-        message: 'Phân công hướng dẫn viên thành công!',
+        message: `Đã phân công HDV ${guide.fullName} cho chuyến đi!`,
         data: newAssign
       });
     } catch (err) {
@@ -78,33 +87,72 @@ const GuideController = {
   schedule(req, res) {
     try {
       db.load();
-      const guideId = req.user?.id || req.query.guide_id || 'guide-01';
-      const assignments = db.data.guideAssignments.filter(a => a.guideId === guideId);
+      // Nếu là tài khoản GUIDE, chỉ xem được lịch phân công của chính mình (RBAC)
+      let guideId = req.query.guide_id || 'guide-01';
+      if (req.user?.role === 'GUIDE') {
+        const linkedGuide = (db.data.guides || []).find(g => g.userId === req.user.id || g.id === req.user.guideId);
+        guideId = linkedGuide ? linkedGuide.id : (req.user.guideId || 'guide-01');
+      }
+      const assignments = (db.data.guideAssignments || []).filter(a => a.guideId === guideId);
 
       const trips = assignments.map(a => {
         const departure = db.data.departures.find(d => d.id === a.departureId);
         const tour = departure ? db.data.tours.find(t => t.id === departure.tourId) : null;
-        const passengers = db.data.bookings
-          .filter(b => b.departureId === a.departureId && (b.status === 'DEPOSITED' || b.status === 'PAID_FULL'))
-          .map(b => ({
-            name: b.contactName,
-            phone: b.contactPhone,
-            adults: b.adultsCount,
-            children: b.childrenCount,
-            notes: b.notes
-          }));
+        const confirmedBookings = db.data.bookings.filter(
+          b => b.departureId === a.departureId && (b.status === 'DEPOSITED' || b.status === 'PAID_FULL')
+        );
+
+        const passengers = confirmedBookings.map(b => ({
+          bookingId: b.id,
+          bookingCode: b.bookingCode,
+          name: b.contactName,
+          phone: b.contactPhone,
+          type: b.childrenCount > 0 ? `${b.adultsCount} Người lớn · ${b.childrenCount} Trẻ em` : `${b.adultsCount} Người lớn`,
+          adults: b.adultsCount,
+          children: b.childrenCount,
+          notes: b.notes || '',
+          checkedIn: Boolean(b.checkedIn)
+        }));
+
+        const totalGuests = passengers.reduce((sum, p) => sum + p.adults + p.children, 0);
+        const checkedInGuests = passengers.filter(p => p.checkedIn).reduce((sum, p) => sum + p.adults + p.children, 0);
+        const operatorNotes = passengers.filter(p => p.notes).map(p => `${p.name}: ${p.notes}`);
 
         return {
           assignment_id: a.id,
+          departure_id: departure?.id,
+          departure_code: departure?.code || 'PQ1812',
           tour_name: tour?.name,
+          destination: tour?.destination,
+          duration: `${tour?.durationDays}N${tour?.durationNights}Đ`,
           departure_date: departure?.departureDate,
           return_date: departure?.returnDate,
-          passengers_count: passengers.reduce((sum, p) => sum + p.adults + p.children, 0),
+          pickup_point: departure?.pickupPoint || 'Sân bay / Điểm hẹn trung tâm · 08:30',
+          leader_name: passengers[0]?.name || 'Đang cập nhật',
+          passengers_count: totalGuests,
+          checked_in_count: checkedInGuests,
+          operator_notes: operatorNotes,
           passengers
         };
       });
 
       return res.json({ status: 'success', data: trips });
+    } catch (err) {
+      return res.status(500).json({ status: 'error', message: err.message });
+    }
+  },
+
+  checkIn(req, res) {
+    try {
+      const { booking_id, checked_in } = req.body;
+      db.load();
+      const booking = db.data.bookings.find(b => b.id === booking_id || b.bookingCode === booking_id);
+      if (!booking) {
+        return res.status(404).json({ status: 'error', message: 'Không tìm thấy khách hàng trong chuyến.' });
+      }
+      booking.checkedIn = checked_in !== undefined ? Boolean(checked_in) : !booking.checkedIn;
+      db.save();
+      return res.json({ status: 'success', data: { id: booking.id, checkedIn: booking.checkedIn } });
     } catch (err) {
       return res.status(500).json({ status: 'error', message: err.message });
     }

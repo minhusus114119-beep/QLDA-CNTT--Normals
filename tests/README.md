@@ -14,6 +14,7 @@ Thư mục này chứa toàn bộ test suites được thiết kế bám sát th
 | `tests/unit/refund-policy.test.ts` | **AC-06** | Tính toán chính xác tiền hoàn theo 4 mốc ngày hủy và khi công ty hủy đoàn. |
 | `tests/unit/guide-conflict.test.ts` | **AC-07** | Phát hiện xung đột lịch trình khi phân công hướng dẫn viên trùng ngày. |
 | `tests/integration/payment-webhook.test.ts` | **AC-05** | Xác thực chữ ký HMAC SHA256 Webhook và cơ chế Idempotent chống trùng lặp. |
+| `tests/integration/mvc-e2e.test.js` | **AC-01 -> AC-12** | Kiểm thử E2E toàn bộ ứng dụng MVC (Views tĩnh, Mây AI nhiều lượt, Đặt chỗ, Thanh toán, HDV Check-in, Blog, Tour riêng, Báo cáo). |
 | `tests/chatbot/chatbot-eval.test.ts` | **AC-09, AC-10, AC-11** | Đánh giá 20 kịch bản hội thoại của Chatbot AI; tỷ lệ đạt yêu cầu >= 80%. |
 
 ---

@@ -1,6 +1,6 @@
 /**
  * Tầng Quản lý Cơ Sở Dữ Liệu & Giao Dịch (Database Layer & Interactive Transactions)
- * Hỗ trợ lưu trữ, khóa dòng và đảm bảo Zero Overbooking
+ * Sử dụng Mutex Lock nối tiếp các Transaction để đảm bảo tuyệt đối Zero Overbooking
  */
 
 const fs = require('fs');
@@ -20,8 +20,10 @@ class DatabaseStore {
       guideAssignments: [],
       customTourRequests: [],
       blogPosts: [],
-      refundPolicies: []
+      refundPolicies: [],
+      emailLogs: []
     };
+    this._txQueue = Promise.resolve();
     this.load();
   }
 
@@ -29,9 +31,10 @@ class DatabaseStore {
     if (fs.existsSync(DB_STORE_PATH)) {
       try {
         const raw = fs.readFileSync(DB_STORE_PATH, 'utf-8');
-        this.data = JSON.parse(raw);
+        const parsed = JSON.parse(raw);
+        this.data = { emailLogs: [], ...parsed };
       } catch {
-        // Fallback to empty if corrupted
+        // Fallback if corrupted
       }
     }
   }
@@ -45,18 +48,24 @@ class DatabaseStore {
   }
 
   /**
-   * Mô phỏng Prisma Interactive Transaction với khóa dữ liệu
+   * Mô phỏng Prisma Interactive Transaction với hàng đợi khóa độc quyền (Row/Store Lock)
    */
-  async transaction(fn) {
-    this.load(); // Đảm bảo dữ liệu mới nhất
-    try {
-      const result = await fn(this);
-      this.save();
-      return result;
-    } catch (err) {
-      this.load(); // Rollback trạng thái
-      throw err;
-    }
+  transaction(fn) {
+    const run = async () => {
+      this.load();
+      try {
+        const result = await fn(this);
+        this.save();
+        return result;
+      } catch (err) {
+        this.load();
+        throw err;
+      }
+    };
+
+    const next = this._txQueue.then(run, run);
+    this._txQueue = next.catch(() => {});
+    return next;
   }
 }
 

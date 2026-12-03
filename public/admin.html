@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Đăng nhập &amp; Không gian Điều hành · mây</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body class="min-h-screen bg-[#F6F8FB]">
+
+  <!-- SCREEN 1: TRANG ĐĂNG NHẬP QUẢN TRỊ & ĐIỀU HÀNH RIÊNG -->
+  <div id="admin-login-screen" class="min-h-screen flex items-center justify-center p-4" style="background: linear-gradient(135deg, #08243E 0%, #0D3559 100%);">
+    <div class="bg-white rounded-3xl shadow-2xl max-w-md w-full p-7 sm:p-8">
+      <div class="flex items-center justify-between mb-6">
+        <div>
+          <div class="text-3xl font-extrabold tracking-tight" style="color: #0066E6;">mây</div>
+          <div class="text-[10px] font-bold tracking-widest text-slate-400 uppercase mt-0.5">KHÔNG GIAN ĐIỀU HÀNH &amp; QUẢN TRỊ</div>
+        </div>
+        <a href="/" class="text-xs font-semibold text-slate-500 hover:text-slate-800">← Trang khách</a>
+      </div>
+
+      <h1 class="text-2xl font-extrabold text-slate-900 mb-1">Đăng nhập nội bộ</h1>
+      <p class="text-xs text-slate-500 mb-5">Chỉ dành cho tài khoản Quản trị viên (Admin) và Nhân viên Điều hành (Operator).</p>
+
+      <div id="admin-login-error" class="hidden mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium"></div>
+
+      <div class="space-y-3.5 mb-5">
+        <div>
+          <label class="text-xs font-semibold text-slate-600 block mb-1">Email nội bộ</label>
+          <input id="admin-email" type="email" placeholder="admin@maytravel.vn" class="may-input">
+        </div>
+        <div>
+          <label class="text-xs font-semibold text-slate-600 block mb-1">Mật khẩu</label>
+          <input id="admin-password" type="password" onkeypress="if(event.key==='Enter') submitAdminLogin()" placeholder="••••••••" class="may-input">
+        </div>
+        <button onclick="submitAdminLogin()" class="may-btn-dark w-full py-3.5 text-sm">Đăng nhập vào hệ thống</button>
+      </div>
+
+      <!-- Demo Quick Fill -->
+      <div class="pt-4 border-t border-slate-100">
+        <div class="text-[11px] font-semibold text-slate-400 uppercase mb-2">Tài khoản dùng thử theo vai trò:</div>
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="fillAdminDemo('admin@maytravel.vn', 'admin123')" class="p-2.5 rounded-xl bg-slate-50 hover:bg-sky-50 border border-slate-200 text-left transition">
+            <div class="text-xs font-bold text-slate-900">Quản trị (ADMIN)</div>
+            <div class="text-[10px] text-slate-500">Toàn quyền + Tài khoản</div>
+          </button>
+          <button onclick="fillAdminDemo('dieuhanh@maytravel.vn', 'operator123')" class="p-2.5 rounded-xl bg-slate-50 hover:bg-sky-50 border border-slate-200 text-left transition">
+            <div class="text-xs font-bold text-slate-900">Điều hành (OPERATOR)</div>
+            <div class="text-[10px] text-slate-500">Tour, Đơn, HDV, Blog</div>
+          </button>
+        </div>
+        <div class="mt-3 flex justify-between text-[11px] text-slate-500">
+          <a href="/guide" class="hover:text-[#0066E6] font-semibold">Cổng Hướng dẫn viên →</a>
+          <a href="/" class="hover:text-[#0066E6] font-semibold">Cổng Khách hàng →</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SCREEN 2: KHÔNG GIAN ĐIỀU HÀNH (Sau khi xác thực ADMIN / OPERATOR) -->
+  <div id="admin-workspace-screen" class="hidden min-h-screen flex flex-col lg:flex-row">
+    <aside class="operator-sidebar w-full lg:w-64 flex-shrink-0 flex flex-col justify-between p-5">
+      <div>
+        <div class="mb-7">
+          <div class="text-3xl font-extrabold text-white tracking-tight">mây</div>
+          <div class="text-[10px] tracking-widest text-slate-400 uppercase mt-0.5">KHÔNG GIAN ĐIỀU HÀNH</div>
+        </div>
+        <nav class="space-y-1.5">
+          <div onclick="switchAdminTab('dashboard')" id="adnav-dashboard" class="operator-nav-item active"><span class="text-xs opacity-60 w-5">01</span> Dashboard</div>
+          <div onclick="switchAdminTab('tours')" id="adnav-tours" class="operator-nav-item"><span class="text-xs opacity-60 w-5">02</span> Quản lý tour</div>
+          <div onclick="switchAdminTab('departures')" id="adnav-departures" class="operator-nav-item"><span class="text-xs opacity-60 w-5">03</span> Lịch khởi hành</div>
+          <div onclick="switchAdminTab('bookings')" id="adnav-bookings" class="operator-nav-item"><span class="text-xs opacity-60 w-5">04</span> Quản lý đặt tour</div>
+          <div onclick="switchAdminTab('guides')" id="adnav-guides" class="operator-nav-item"><span class="text-xs opacity-60 w-5">05</span> HDV &amp; phân công</div>
+          <div onclick="switchAdminTab('custom')" id="adnav-custom" class="operator-nav-item"><span class="text-xs opacity-60 w-5">06</span> Yêu cầu tour riêng</div>
+          <div onclick="switchAdminTab('blogs')" id="adnav-blogs" class="operator-nav-item"><span class="text-xs opacity-60 w-5">07</span> Quản lý blog</div>
+          <div onclick="switchAdminTab('reports')" id="adnav-reports" class="operator-nav-item"><span class="text-xs opacity-60 w-5">08</span> Báo cáo</div>
+          <div onclick="switchAdminTab('users')" id="adnav-users" class="operator-nav-item hidden"><span class="text-xs opacity-60 w-5">09</span> Tài khoản &amp; quyền</div>
+        </nav>
+      </div>
+      <div class="mt-8 pt-6 border-t border-slate-700/60">
+        <div class="text-[10px] tracking-wider text-slate-400 uppercase mb-1">ĐIỀU HÀNH THÔNG SUỐT</div>
+        <p class="text-sm font-semibold text-white leading-snug mb-4">Để mỗi chuyến đi đều thật trọn vẹn.</p>
+        <div class="text-xs text-slate-400 flex items-center gap-3">
+          <a href="/" class="hover:text-white">Trang khách</a>
+          <span>·</span>
+          <button onclick="logoutAdmin()" class="text-rose-300 hover:text-rose-200 font-semibold">Đăng xuất</button>
+        </div>
+      </div>
+    </aside>
+
+    <div class="flex-1 flex flex-col bg-[#F6F8FB] overflow-x-hidden">
+      <header class="bg-white border-b border-slate-200 px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div class="text-xs text-slate-500">
+          Không gian làm việc / <strong id="ad-breadcrumb" class="text-slate-800">Dashboard</strong>
+        </div>
+        <div class="flex items-center gap-4">
+          <input type="text" onkeyup="handleAdminSearch(this.value)" placeholder="Tìm tour, mã đơn, khách hàng…" class="bg-slate-100 border border-slate-200 rounded-xl px-3.5 py-1.5 text-xs w-56 outline-none focus:border-sky-500 hidden sm:block">
+          <span class="text-xs font-semibold text-sky-600" id="ad-alerts-badge">Thông báo (0)</span>
+          <span class="text-xs font-semibold text-slate-800" id="ad-user-badge">—</span>
+          <button onclick="logoutAdmin()" class="text-xs text-rose-600 font-semibold hover:underline lg:hidden">Đăng xuất</button>
+        </div>
+      </header>
+      <main id="admin-content-root" class="flex-1 p-6 max-w-7xl w-full mx-auto"></main>
+    </div>
+  </div>
+
+  <!-- MODALS -->
+  <div id="ad-modal-backdrop" class="hidden fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl relative max-h-[90vh] overflow-y-auto">
+      <button onclick="closeAdModal()" class="absolute top-4 right-4 text-slate-400 hover:text-slate-700"><i class="fa-solid fa-xmark text-lg"></i></button>
+      <div id="ad-modal-body"></div>
+    </div>
+  </div>
+
+  <script src="/admin.js"></script>
+</body>
+</html>

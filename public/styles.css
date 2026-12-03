@@ -1,0 +1,148 @@
+/* Mây Travel Design Tokens & Custom Utilities (Matched to Figma) */
+:root {
+  --may-bg: #F6F8FB;
+  --may-surface: #FFFFFF;
+  --may-border: #E6EBF2;
+  --may-blue: #0066E6;
+  --may-blue-soft: #EAF2FE;
+  --may-navy: #08243E;
+  --may-charcoal: #14171A;
+  --may-muted: #64748B;
+  --may-success-bg: #ECFDF5;
+  --may-success-text: #047857;
+  --may-amber-bg: #FFF3E0;
+  --may-amber-border: #FDE68A;
+}
+
+body {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background-color: var(--may-bg);
+  color: #0F172A;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Mobile-first App Frame on Desktop */
+.mobile-shell {
+  max-width: 440px;
+  margin: 0 auto;
+  min-height: calc(100vh - 52px);
+  background-color: var(--may-bg);
+  position: relative;
+  box-shadow: 0 0 40px rgba(15, 23, 42, 0.06);
+}
+
+@media (max-width: 640px) {
+  .mobile-shell {
+    max-width: 100%;
+    box-shadow: none;
+  }
+}
+
+.may-card {
+  background: var(--may-surface);
+  border: 1px solid var(--may-border);
+  border-radius: 18px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.025);
+}
+
+.may-btn-dark {
+  background-color: var(--may-charcoal);
+  color: #FFFFFF;
+  border-radius: 14px;
+  font-weight: 600;
+  transition: all 0.15s ease;
+}
+.may-btn-dark:hover {
+  background-color: #272B30;
+}
+
+.may-btn-blue {
+  background-color: var(--may-blue);
+  color: #FFFFFF;
+  border-radius: 14px;
+  font-weight: 600;
+  transition: all 0.15s ease;
+}
+.may-btn-blue:hover {
+  background-color: #0052BD;
+}
+
+.may-input {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 14px;
+  padding: 12px 14px;
+  font-size: 14px;
+  width: 100%;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+.may-input:focus {
+  border-color: var(--may-blue);
+}
+
+.may-chip {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #334155;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.may-chip.active {
+  background: #E2E8F0;
+  color: #0F172A;
+  font-weight: 600;
+  border-color: #CBD5E1;
+}
+
+.may-chip-blue.active {
+  background: #EBF3FE;
+  color: var(--may-blue);
+  border-color: #BFDBFE;
+  font-weight: 600;
+}
+
+/* Operator Navy Sidebar */
+.operator-sidebar {
+  background-color: var(--may-navy);
+  color: #CBD5E1;
+}
+.operator-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #94A3B8;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.operator-nav-item:hover {
+  color: #FFFFFF;
+  background: rgba(255, 255, 255, 0.06);
+}
+.operator-nav-item.active {
+  background-color: #0078E8;
+  color: #FFFFFF;
+  font-weight: 600;
+}
+
+/* Hide scrollbars cleanly */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Range Slider styling */
+input[type="range"] {
+  accent-color: var(--may-blue);
+}
