@@ -54,7 +54,7 @@ async function waitForServer(retries = 25) {
 
 async function runE2E() {
   const serverProc = spawn(process.execPath, [path.join(__dirname, '../../src/server.js')], {
-    env: { ...process.env, PORT: String(TEST_PORT) },
+    env: { ...process.env, PORT: String(TEST_PORT), SKIP_SUPABASE_SYNC: '1' },
     stdio: 'pipe'
   });
 
@@ -73,7 +73,13 @@ async function runE2E() {
 
     // 1. Static Views (3 cổng riêng biệt: Khách hàng /, Admin /admin, HDV /guide)
     const home = await request('GET', '/');
-    check(home.status === 200 && home.raw.includes('Mây AI') && home.raw.includes('/admin') && home.raw.includes('/guide'), 'Trang chủ Khách hàng (/) hiển thị và liên kết tới cổng Admin/HDV');
+    check(
+      home.status === 200 &&
+      home.raw.includes('Mây AI') &&
+      !home.raw.includes('Đăng nhập Admin / ĐH') &&
+      !home.raw.includes('Đăng nhập HDV'),
+      'Trang chủ Khách hàng (/) hiển thị thuần khách hàng, không hiện nút đăng nhập Admin/HDV'
+    );
     const adminPage = await request('GET', '/admin');
     check(adminPage.status === 200 && adminPage.raw.includes('admin-login-screen') && adminPage.raw.includes('KHÔNG GIAN ĐIỀU HÀNH'), 'Trang đăng nhập Admin/Điều hành (/admin) tách biệt hoàn toàn');
     const guidePage = await request('GET', '/guide');
@@ -246,6 +252,265 @@ async function runE2E() {
     // 11. Operator Dashboard & Reports (AC-08)
     const dash = await request('GET', '/api/reports/dashboard', null, opHeaders);
     check(dash.status === 200 && dash.body.data.metrics.total_revenue > 0 && dash.body.data.revenue_by_destination.length > 0, 'AC-08: Dashboard báo cáo doanh thu, lấp đầy & điểm đến chính xác');
+
+    // 12. AC-13: Trang Đơn của tôi, Chi tiết đơn & Vé điện tử, Bảo vệ quyền sở hữu
+    const myBookings = await request('GET', '/api/bookings', null, custHeaders);
+    const sampleOrder = (myBookings.body.data || []).find(b => b.bookingCode === 'MY261201');
+    check(
+      myBookings.status === 200 &&
+      sampleOrder &&
+      sampleOrder.guide &&
+      sampleOrder.guide.fullName === 'Trần Hải Nam' &&
+      Array.isArray(sampleOrder.payments) &&
+      sampleOrder.refundPreview !== undefined,
+      'AC-13: GET /api/bookings trả về đơn của khách kèm guide, payments và refundPreview'
+    );
+
+    const ownDetail = await request('GET', '/api/bookings/MY261201', null, custHeaders);
+    check(
+      ownDetail.status === 200 &&
+      ownDetail.body.data.guide?.fullName === 'Trần Hải Nam' &&
+      ownDetail.body.data.payments?.length >= 1 &&
+      ownDetail.body.data.refundPreview !== undefined,
+      'AC-13: GET /api/bookings/:id trả về chi tiết đơn & HDV cho chủ sở hữu'
+    );
+
+    const otherDetail = await request('GET', '/api/bookings/MY261202', null, custHeaders);
+    check(otherDetail.status === 403 && otherDetail.body.code === 'FORBIDDEN', 'AC-13: Chặn CUSTOMER xem chi tiết đơn của khách khác (403)');
+
+    // Tạo hold mới rồi hủy ngay -> refundAmount phải bằng 0 vì chưa thanh toán cọc
+    const holdForCancel = await request('POST', '/api/bookings/hold', {
+      departure_id: 'dep-nb-2212',
+      adults_count: 1,
+      children_count: 0,
+      contact: { full_name: 'Nguyễn Minh Anh', phone: '090 123 4567', email: 'minhanh@email.com' }
+    }, custHeaders);
+    check(holdForCancel.status === 201, 'AC-13: Tạo đơn PENDING_HOLD để kiểm thử hủy đơn chưa cọc');
+    const cancelPending = await request('POST', `/api/bookings/${holdForCancel.body.data.booking_id}/cancel`, { reason: 'CUSTOMER_CANCEL' }, custHeaders);
+    check(
+      cancelPending.status === 200 &&
+      cancelPending.body.data.booking_status === 'CANCELLED' &&
+      cancelPending.body.data.refund.refundAmount === 0,
+      'AC-13: Hủy đơn PENDING_HOLD hoàn 0đ vì chưa thanh toán cọc'
+    );
+    const cancelAgain = await request('POST', `/api/bookings/${holdForCancel.body.data.booking_id}/cancel`, { reason: 'CUSTOMER_CANCEL' }, custHeaders);
+    check(cancelAgain.status === 400, 'AC-13: Không cho phép hủy lặp lại đơn đã CANCELLED (400)');
+
+    check(
+      js.raw.includes('openOrderDetail') && js.raw.includes("s === 'order_detail'") && !js.raw.includes("alert('Mã đặt chỗ:"),
+      'AC-13: Giao diện app.js có màn hình Chi tiết đơn & Vé điện tử (không dùng alert stub)'
+    );
+
+    // 13. AC-14: Vé tour xe, cấp số ghế không trùng, thông báo đặt vé, bản đồ tuyến TP.HCM -> Nha Trang & Trạm Bò Long Thành
+    const ntTourRes = await request('GET', '/api/tours/tour-nhatrang-bienxanh');
+    const longThanhStop = ntTourRes.body.data?.routeMap?.stops?.find(st => st.name.includes('Long Thành'));
+    check(
+      ntTourRes.status === 200 &&
+      ntTourRes.body.data?.routeMap?.polyline?.length >= 3 &&
+      longThanhStop &&
+      Boolean(longThanhStop.history) &&
+      Array.isArray(longThanhStop.specialties) && longThanhStop.specialties.length > 0 &&
+      Array.isArray(longThanhStop.bestSellers) && longThanhStop.bestSellers.length > 0,
+      'AC-14: Tour TP.HCM – Nha Trang có bản đồ tuyến đường và Trạm Bò Long Thành đầy đủ lịch sử, đặc sản, mặt hàng bán chạy'
+    );
+
+    const ntHold = await request('POST', '/api/bookings/hold', {
+      departure_id: 'dep-nt-2012',
+      adults_count: 2,
+      children_count: 0,
+      contact: { full_name: 'Nguyễn Minh Anh', phone: '090 123 4567', email: 'minhanh@email.com' }
+    }, custHeaders);
+    check(ntHold.status === 201, 'AC-14: Đặt giữ chỗ tuyến TP.HCM – Nha Trang thành công');
+
+    const ntPay = await request('POST', '/api/payments/webhook', {
+      orderId: ntHold.body.data.booking_code,
+      transactionId: 'TXN-NT-' + Date.now(),
+      amount: ntHold.body.data.pricing.deposit_required,
+      paymentType: 'DEPOSIT',
+      status: 'PAID'
+    }, { 'x-signature': 'demo_signature' });
+    check(ntPay.status === 200 && ntPay.body.data.updatedBookingStatus === 'DEPOSITED', 'AC-14: Thanh toán vé tour xe Nha Trang thành công');
+
+    const afterNtBookings = await request('GET', '/api/bookings', null, custHeaders);
+    const bookedNt = (afterNtBookings.body.data || []).find(b => b.bookingCode === ntHold.body.data.booking_code);
+    const seedNt = (afterNtBookings.body.data || []).find(b => b.bookingCode === 'MY261209');
+    const hasSeatOverlap = (bookedNt?.seatNumbers || []).some(s => (seedNt?.seatNumbers || []).includes(s));
+    const ntNotif = (afterNtBookings.body.notifications || []).find(n => n.bookingCode === ntHold.body.data.booking_code && !n.read);
+    check(
+      bookedNt &&
+      Array.isArray(bookedNt.seatNumbers) && bookedNt.seatNumbers.length === 2 && !hasSeatOverlap &&
+      bookedNt.departure?.vehicleName &&
+      bookedNt.departure?.vehicleCode &&
+      bookedNt.departure?.stationName &&
+      bookedNt.departure?.departureTime &&
+      bookedNt.departure?.estimatedArrivalTime &&
+      Boolean(ntNotif),
+      'AC-14: Vé có đủ chuyến xe, mã hiệu, bến xe, giờ đi-đến, ghế không trùng và tạo thông báo chưa đọc tại Đơn của tôi'
+    );
+
+    const markRead = await request('POST', '/api/notifications/read', { booking_code: ntHold.body.data.booking_code }, custHeaders);
+    const afterRead = await request('GET', '/api/bookings', null, custHeaders);
+    const readNotif = (afterRead.body.notifications || []).find(n => n.bookingCode === ntHold.body.data.booking_code);
+    check(markRead.status === 200 && readNotif?.read === true, 'AC-14: Đánh dấu thông báo đặt vé đã đọc thành công');
+
+    const getNotifRes = await request('GET', '/api/notifications', null, custHeaders);
+    check(
+      getNotifRes.status === 200 && Array.isArray(getNotifRes.body.data) && getNotifRes.body.data.some(n => n.bookingCode === ntHold.body.data.booking_code),
+      'AC-14: GET /api/notifications trả về danh sách thông báo đã lưu của khách'
+    );
+
+    const adminNotifRes = await request('GET', '/api/notifications', null, opHeaders);
+    check(
+      adminNotifRes.status === 200 && Array.isArray(adminNotifRes.body.data) && adminNotifRes.body.data.some(n => n.bookingCode === ntHold.body.data.booking_code),
+      'AC-14: Điều hành/Admin xem được toàn bộ thông báo đặt vé của khách hàng'
+    );
+
+    const cancelNotifCheck = await request('GET', '/api/notifications', null, custHeaders);
+    check(
+      (cancelNotifCheck.body.data || []).some(n => n.bookingId === holdForCancel.body.data.booking_id && n.type === 'BOOKING_CANCELLED'),
+      'AC-14: Huỷ đơn tự động lưu thông báo BOOKING_CANCELLED vào danh sách thông báo'
+    );
+
+    const adminJs = await request('GET', '/admin.js');
+    check(
+      js.raw.includes('order-route-map') && js.raw.includes('zoomOrderMap') && js.raw.includes('selectRouteStop') && js.raw.includes('Lịch trình &amp; Bản đồ') && js.raw.includes('showAllNotifications'),
+      'AC-14: Giao diện app.js có tab Lịch trình & Bản đồ, nút zoom, chọn trạm dừng chân và mở rộng thông báo đã lưu'
+    );
+    check(
+      adminJs.status === 200 && adminJs.raw.includes('openAdminNotificationsModal') && adminJs.raw.includes('openEditUserModal'),
+      'AC-14 & AC-15: Giao diện admin.js có hộp thoại thông báo vé tour và modal chỉnh sửa thông tin người dùng'
+    );
+
+    // 14. AC-15: Hồ sơ người dùng (ảnh đại diện, thông tin cá nhân) & Admin chỉnh sửa tài khoản
+    const profilePatch = await request('PATCH', '/api/auth/profile', {
+      fullName: 'Nguyễn Minh Anh Pro',
+      phone: '0905556667',
+      address: 'Quận 3, TP.HCM',
+      dateOfBirth: '1998-08-15',
+      gender: 'Nữ',
+      avatarUrl: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=200'
+    }, custHeaders);
+    check(
+      profilePatch.status === 200 &&
+      profilePatch.body.data.user.fullName === 'Nguyễn Minh Anh Pro' &&
+      profilePatch.body.data.user.address === 'Quận 3, TP.HCM' &&
+      Boolean(profilePatch.body.data.user.avatarUrl),
+      'AC-15: Khách hàng chỉnh sửa ảnh đại diện và thông tin cá nhân qua PATCH /api/auth/profile'
+    );
+
+    const custEditAdmin = await request('PATCH', '/api/users/usr-customer-01', { fullName: 'Hack' }, custHeaders);
+    check(custEditAdmin.status === 403, 'AC-15: Chặn CUSTOMER chỉnh sửa người dùng khác (403)');
+
+    const adminEditUser = await request('PATCH', '/api/users/usr-customer-01', {
+      fullName: 'Nguyễn Minh Anh (Admin Updated)',
+      phone: '0988111222',
+      address: 'Hà Nội',
+      gender: 'Nữ',
+      avatarUrl: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=240'
+    }, adminHeaders);
+    check(
+      adminEditUser.status === 200 &&
+      adminEditUser.body.data.fullName === 'Nguyễn Minh Anh (Admin Updated)' &&
+      adminEditUser.body.data.address === 'Hà Nội',
+      'AC-15: ADMIN chỉnh sửa đầy đủ thông tin người dùng qua PATCH /api/users/:id'
+    );
+
+    const meRes = await request('GET', '/api/auth/me', null, custHeaders);
+    check(
+      meRes.status === 200 && meRes.body.data.user.fullName === 'Nguyễn Minh Anh (Admin Updated)' && meRes.body.data.user.address === 'Hà Nội',
+      'AC-15: GET /api/auth/me trả về hồ sơ mới nhất đã được Admin cập nhật'
+    );
+
+    check(
+      !js.raw.includes('Cổng Điều hành / Admin →') &&
+      !js.raw.includes('Cổng Hướng dẫn viên →') &&
+      js.raw.includes('saveCustomerProfile') &&
+      js.raw.includes('handleCustomerAvatarFile'),
+      'AC-15: app.js ẩn liên kết cổng quản lý và có form chỉnh sửa thông tin + ảnh đại diện'
+    );
+
+    // 15. AC-16: Sơ đồ chọn ghế & Phân loại Xe du lịch / Xe khách
+    const sleeperSeatsRes = await request('GET', '/api/departures/dep-nt-2012/seats?vehicle_type=COACH_SLEEPER');
+    check(
+      sleeperSeatsRes.status === 200 &&
+      sleeperSeatsRes.body.data.decks.length === 2 &&
+      sleeperSeatsRes.body.data.hasRestStops === true &&
+      sleeperSeatsRes.body.data.occupiedSeats.includes('A03'),
+      'AC-16: GET /api/departures/:id/seats trả về 2 tầng giường nằm và ghế đỏ đã đặt cho Xe khách'
+    );
+
+    const tourBusSeatsRes = await request('GET', '/api/departures/dep-nt-2012/seats?vehicle_type=TOUR_BUS');
+    check(
+      tourBusSeatsRes.status === 200 &&
+      tourBusSeatsRes.body.data.decks.length === 1 &&
+      tourBusSeatsRes.body.data.hasRestStops === false,
+      'AC-16: GET /api/departures/:id/seats trả về 1 tầng ghế ngồi không ghé trạm cho Xe du lịch'
+    );
+
+    const conflictSeatHold = await request('POST', '/api/bookings/hold', {
+      departure_id: 'dep-nt-2012',
+      adults_count: 2,
+      children_count: 0,
+      selected_seats: ['A03', 'A05'],
+      vehicle_type: 'TOUR_BUS',
+      contact: { full_name: 'Nguyễn Minh Anh', phone: '090 123 4567', email: 'minhanh@email.com' }
+    }, custHeaders);
+    check(
+      conflictSeatHold.status === 409 && conflictSeatHold.body.code === 'SEAT_ALREADY_TAKEN',
+      'AC-16: Từ chối HTTP 409 SEAT_ALREADY_TAKEN khi đặt ghế đã có người đặt'
+    );
+
+    const customSeatHold = await request('POST', '/api/bookings/hold', {
+      departure_id: 'dep-nt-2012',
+      adults_count: 2,
+      children_count: 0,
+      selected_seats: ['A09', 'A10'],
+      vehicle_type: 'TOUR_BUS',
+      contact: { full_name: 'Nguyễn Minh Anh', phone: '090 123 4567', email: 'minhanh@email.com' }
+    }, custHeaders);
+    check(
+      customSeatHold.status === 201 &&
+      customSeatHold.body.data.seat_numbers.join(',') === 'A09,A10' &&
+      customSeatHold.body.data.vehicle_type === 'TOUR_BUS',
+      'AC-16: Đặt giữ chỗ chọn ghế trước (A09, A10) với loại Xe du lịch thành công'
+    );
+
+    const notifWithVehicle = await request('GET', '/api/notifications', null, custHeaders);
+    const createdNotif = (notifWithVehicle.body.data || []).find(n => n.bookingCode === customSeatHold.body.data.booking_code);
+    check(
+      Boolean(createdNotif) && createdNotif.message.includes('Xe du lịch') && createdNotif.message.includes('A09, A10'),
+      'AC-16: Thông báo lưu đầy đủ thông tin loại xe, chuyến xe và ghế đã chọn'
+    );
+
+    check(
+      js.raw.includes('toggleBookingSeat') &&
+      js.raw.includes('selectBookingVehicleType') &&
+      js.raw.includes('TOUR_BUS') &&
+      js.raw.includes('COACH_SLEEPER') &&
+      js.raw.includes('bg-rose-500'),
+      'AC-16: app.js có sơ đồ chọn ghế (ghế đỏ đã đặt), chọn Xe du lịch / Xe khách và hiển thị tuyến thẳng không trạm'
+    );
+
+    // 16. AC-17: Bản đồ vị trí khách hàng, tuyến cố định & chặng giao thông 3 màu (Xanh / Vàng / Đỏ)
+    const ntAfterTraffic = await request('GET', '/api/tours/tour-nhatrang-bienxanh');
+    const segs = ntAfterTraffic.body.data?.routeMap?.trafficSegments || [];
+    check(
+      ntAfterTraffic.body.data?.routeMap?.isFixedRoute === true &&
+      segs.some(s => s.status === 'CLEAR') &&
+      segs.some(s => s.status === 'MODERATE') &&
+      segs.some(s => s.status === 'JAM'),
+      'AC-17: Tour TP.HCM – Nha Trang có tuyến cố định isFixedRoute và đủ 3 trạng thái giao thông CLEAR/MODERATE/JAM'
+    );
+
+    check(
+      js.raw.includes('requestCustomerMapLocation') &&
+      js.raw.includes('trafficSegments') &&
+      js.raw.includes('#16A34A') &&
+      js.raw.includes('#F59E0B') &&
+      js.raw.includes('#EF4444') &&
+      js.raw.includes('invalidateSize'),
+      'AC-17: app.js hỗ trợ vị trí khách hàng GPS, cố định lộ trình, hiển thị 3 màu giao thông và sửa lỗi tile bản đồ'
+    );
 
     console.log('\n===============================================================');
     console.log(` KẾT QUẢ E2E: ${passed}/${passed} KIỂM THỬ TÍCH HỢP ĐẠT (100%)`);

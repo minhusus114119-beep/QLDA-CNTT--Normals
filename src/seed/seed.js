@@ -332,8 +332,279 @@ function runSeed() {
       ],
       included: ['Cano Kỳ Co', 'Khách sạn sát biển', 'Bữa hải sản'],
       excluded: ['Vé máy bay khứ hồi']
+    },
+    {
+      id: 'tour-nhatrang-bienxanh',
+      code: 'NT03',
+      name: 'TP.HCM – Nha Trang · Biển xanh & Dốc Lết',
+      slug: 'tphcm-nha-trang-bien-xanh',
+      destination: 'Nha Trang',
+      category: 'Biển đảo',
+      departureCity: 'TP. Hồ Chí Minh',
+      durationDays: 3,
+      durationNights: 2,
+      basePrice: 3590000,
+      rating: 4.9,
+      reviewsCount: 142,
+      bookedCustomersCount: 540,
+      badge: 'TUYẾN XE MỚI',
+      status: 'Đang mở bán',
+      featuredImage: 'https://images.unsplash.com/photo-1519046904884-53103b34b206?w=900',
+      description: 'Hành trình xe Limousine giường phòng cao cấp từ TP.HCM đi Nha Trang theo tuyến cao tốc mới, dừng chân thưởng thức sữa bò Long Thành, tắm biển Dốc Lết và lặn san hô Hòn Mun.',
+      itinerary: [
+        { day: 1, title: 'TP.HCM – Long Thành – Nha Trang', subtitle: '06:30 khởi hành · Nghỉ trạm Bò Long Thành · Check-in biển Trần Phú' },
+        { day: 2, title: 'Vịnh Nha Trang & Hòn Mun', subtitle: 'Cano 3 đảo · Lặn ngắm san hô · Tắm bùn khoáng' },
+        { day: 3, title: 'Chợ Đầm – Cam Ranh – TP.HCM', subtitle: 'Mua đặc sản yến sào · Ghé trạm Cam Ranh · Về lại TP.HCM' }
+      ],
+      included: ['Xe Limousine giường phòng 22 chỗ', 'Khách sạn 4 sao gần biển', 'Vé tham quan & Cano', 'Nước suối & khăn lạnh trên xe'],
+      excluded: ['Chi phí cá nhân', 'Dịch vụ tắm bùn nâng cao'],
+      routeMap: {
+        isFixedRoute: true,
+        routeName: 'Tuyến cố định: BX Miền Đông Mới → Cao tốc LT–DG → Phan Thiết → Vĩnh Hảo → Cam Lâm → Nha Trang',
+        origin: { name: 'Bến xe Miền Đông Mới (TP.HCM)', lat: 10.8794, lng: 106.8143 },
+        destination: { name: 'Bến xe Phía Nam Nha Trang', lat: 12.2388, lng: 109.1967 },
+        distanceKm: 415,
+        estimatedDuration: '7 giờ 00 phút',
+        polyline: [
+          [10.8794, 106.8143],
+          [10.8350, 106.8850],
+          [10.7850, 107.0150],
+          [10.9460, 107.1450],
+          [10.9280, 107.5200],
+          [10.9804, 108.1120],
+          [11.2150, 108.4850],
+          [11.5640, 108.8900],
+          [11.9214, 109.1591],
+          [12.1150, 109.1680],
+          [12.2388, 109.1967]
+        ],
+        trafficSegments: [
+          {
+            id: 'seg-nt-1',
+            name: 'BX Miền Đông Mới → Nút giao Long Thành',
+            status: 'JAM',
+            label: 'Kẹt xe',
+            speedKmh: 25,
+            delayMinutes: 15,
+            coords: [
+              [10.8794, 106.8143],
+              [10.8350, 106.8850],
+              [10.7850, 107.0150]
+            ]
+          },
+          {
+            id: 'seg-nt-2',
+            name: 'Cao tốc Long Thành – Dầu Giây → Phan Thiết',
+            status: 'CLEAR',
+            label: 'Không kẹt xe',
+            speedKmh: 90,
+            delayMinutes: 0,
+            coords: [
+              [10.7850, 107.0150],
+              [10.9460, 107.1450],
+              [10.9280, 107.5200],
+              [10.9804, 108.1120]
+            ]
+          },
+          {
+            id: 'seg-nt-3',
+            name: 'Cao tốc Vĩnh Hảo – Cam Lâm → Trạm Cam Ranh',
+            status: 'CLEAR',
+            label: 'Không kẹt xe',
+            speedKmh: 85,
+            delayMinutes: 0,
+            coords: [
+              [10.9804, 108.1120],
+              [11.2150, 108.4850],
+              [11.5640, 108.8900],
+              [11.9214, 109.1591]
+            ]
+          },
+          {
+            id: 'seg-nt-4',
+            name: 'Cửa ngõ Cam Ranh → BX Phía Nam Nha Trang',
+            status: 'MODERATE',
+            label: 'Có thể kẹt xe',
+            speedKmh: 40,
+            delayMinutes: 8,
+            coords: [
+              [11.9214, 109.1591],
+              [12.1150, 109.1680],
+              [12.2388, 109.1967]
+            ]
+          }
+        ],
+        stops: [
+          {
+            id: 'stop-longthanh',
+            name: 'Trạm dừng chân Bò Sữa Long Thành',
+            shortName: 'Trạm Bò Long Thành',
+            lat: 10.7850,
+            lng: 107.0150,
+            stopTime: '07:30 – 07:50',
+            durationMinutes: 20,
+            kmFromStart: 38,
+            image: 'https://images.unsplash.com/photo-1500595046743-cd271d694d30?w=700',
+            history: 'Hình thành từ đầu những năm 1990 gắn với nông trường chăn nuôi bò sữa lâu đời tại Long Thành, Đồng Nai. Đây là trạm dừng chân quen thuộc bậc nhất trên tuyến TP.HCM – Nha Trang, phục vụ hơn 5.000 lượt khách du lịch mỗi ngày trước khi xe vào cao tốc Phan Thiết – Dầu Giây.',
+            specialties: [
+              'Sữa bò tươi thanh trùng Long Thành nguyên chất',
+              'Bánh sữa bò non & Yaourt phô mai dẻo',
+              'Bánh bao sữa nhân thịt trứng muối nóng',
+              'Bò một nắng muối kiến vàng Tây Nguyên'
+            ],
+            bestSellers: [
+              { name: 'Lốc 6 chai Sữa bò tươi Long Thành 500ml', price: 110000, sold: '1.200+ lượt/ngày' },
+              { name: 'Hộp Bánh sữa bò non hạt điều (400g)', price: 65000, sold: '850+ hộp/ngày' },
+              { name: 'Combo 4 hũ Yaourt phô mai tươi', price: 52000, sold: '920+ phần/ngày' }
+            ]
+          },
+          {
+            id: 'stop-phanthiet',
+            name: 'Trạm dừng chân Cao tốc Phan Thiết – Dầu Giây',
+            shortName: 'Trạm Phan Thiết',
+            lat: 10.9804,
+            lng: 108.1120,
+            stopTime: '09:45 – 10:15',
+            durationMinutes: 30,
+            kmFromStart: 185,
+            image: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=700',
+            history: 'Trạm nghỉ hiện đại nằm tại cửa ngõ Bình Thuận dọc tuyến cao tốc Bắc – Nam phía Đông, quy tụ khu ẩm thực địa phương và gian hàng đặc sản biển Phan Thiết – Mũi Né.',
+            specialties: [
+              'Nước mắm nhĩ cá cơm Phan Thiết truyền thống',
+              'Thanh long ruột đỏ Bình Thuận sấy dẻo',
+              'Mực một nắng rim me & Bánh rế giòn'
+            ],
+            bestSellers: [
+              { name: 'Nước mắm nhĩ Phan Thiết chai thủy tinh 500ml', price: 95000, sold: '480+ chai/ngày' },
+              { name: 'Thanh long sấy dẻo không đường (300g)', price: 75000, sold: '620+ túi/ngày' },
+              { name: 'Bánh rế khoai lang giòn (túi 10 cái)', price: 40000, sold: '710+ túi/ngày' }
+            ]
+          },
+          {
+            id: 'stop-camranh',
+            name: 'Trạm dừng chân Cam Ranh – Vịnh Ngọc',
+            shortName: 'Trạm Cam Ranh',
+            lat: 11.9214,
+            lng: 109.1591,
+            stopTime: '12:00 – 12:20',
+            durationMinutes: 20,
+            kmFromStart: 365,
+            image: 'https://images.unsplash.com/photo-1559128010-7c1ad6e1b6a5?w=700',
+            history: 'Điểm nghỉ chân ven vịnh Cam Ranh trước khi xe tiến vào trung tâm thành phố Nha Trang, nổi tiếng với vườn xoài Cam Lâm và các sản vật Khánh Hòa chính gốc.',
+            specialties: [
+              'Bánh xoài Cam Lâm dẻo thơm tự nhiên',
+              'Nước yến sào Khánh Hòa chưng đường phèn',
+              'Nem chua Ninh Hòa gói lá chùm ruột'
+            ],
+            bestSellers: [
+              { name: 'Hộp 10 bánh xoài Cam Lâm đặc biệt', price: 70000, sold: '540+ hộp/ngày' },
+              { name: 'Lốc 6 hũ Yến sào Khánh Hòa 70ml', price: 245000, sold: '310+ lốc/ngày' },
+              { name: 'Xâu 20 chiếc Nem Ninh Hòa truyền thống', price: 85000, sold: '430+ xâu/ngày' }
+            ]
+          }
+        ]
+      }
     }
   ];
+
+  const defaultRouteMaps = {
+    'tour-phuquoc-3n2d': {
+      origin: { name: 'Bến xe & Sân bay Tân Sơn Nhất (TP.HCM)', lat: 10.8188, lng: 106.6519 },
+      destination: { name: 'Trung tâm Dương Đông · Phú Quốc', lat: 10.2170, lng: 103.9600 },
+      distanceKm: 390,
+      estimatedDuration: '5 giờ 30 phút (Bay + Xe đưa đón)',
+      polyline: [[10.8188, 106.6519], [10.3765, 104.4875], [10.2170, 103.9600]],
+      stops: [
+        {
+          id: 'stop-hamninh',
+          name: 'Trạm dừng chân Làng Chài Hàm Ninh',
+          shortName: 'Làng Chài Hàm Ninh',
+          lat: 10.1844,
+          lng: 104.0458,
+          stopTime: '10:30 – 11:00',
+          durationMinutes: 30,
+          kmFromStart: 365,
+          history: 'Ngôi làng chài cổ nằm dưới chân núi Hàm Ninh phía Đông đảo Phú Quốc, điểm trung chuyển hải sản tươi sống và ngọc trai nổi tiếng từ thế kỷ XX.',
+          specialties: ['Ghẹ Hàm Ninh hấp bia', 'Rượu sim rừng Bảy Gáo', 'Nước mắm Phú Quốc 40 độ đạm'],
+          bestSellers: [
+            { name: 'Rượu sim rừng Phú Quốc chai 750ml', price: 180000, sold: '320+ chai/ngày' },
+            { name: 'Tiêu sọ đỏ Phú Quốc hũ 250g', price: 95000, sold: '410+ hũ/ngày' }
+          ]
+        }
+      ]
+    },
+    'tour-dalat-sanmay': {
+      origin: { name: 'Nhà văn hóa Thanh Niên Q1 (TP.HCM)', lat: 10.7825, lng: 106.6975 },
+      destination: { name: 'Bến xe Liên tỉnh Đà Lạt', lat: 11.9255, lng: 108.4449 },
+      distanceKm: 308,
+      estimatedDuration: '6 giờ 30 phút',
+      polyline: [[10.7825, 106.6975], [10.7850, 107.0150], [11.5470, 107.8077], [11.9255, 108.4449]],
+      stops: [
+        {
+          id: 'stop-dl-longthanh',
+          name: 'Trạm dừng chân Bò Sữa Long Thành',
+          shortName: 'Trạm Bò Long Thành',
+          lat: 10.7850,
+          lng: 107.0150,
+          stopTime: '07:00 – 07:20',
+          durationMinutes: 20,
+          kmFromStart: 38,
+          history: 'Trạm dừng chân đầu tuyến TP.HCM – Đà Lạt gắn liền với vùng sữa bò Long Thành trứ danh từ thập niên 1990.',
+          specialties: ['Sữa bò tươi thanh trùng', 'Yaourt phô mai', 'Bánh sữa bò non'],
+          bestSellers: [
+            { name: 'Lốc 6 chai Sữa bò tươi Long Thành', price: 110000, sold: '1.200+ lượt/ngày' },
+            { name: 'Combo 4 hũ Yaourt phô mai', price: 52000, sold: '900+ phần/ngày' }
+          ]
+        },
+        {
+          id: 'stop-baoloc',
+          name: 'Trạm dừng chân Tâm Châu – Bảo Lộc',
+          shortName: 'Trạm Tâm Châu Bảo Lộc',
+          lat: 11.5470,
+          lng: 107.8077,
+          stopTime: '09:30 – 10:00',
+          durationMinutes: 30,
+          kmFromStart: 195,
+          history: 'Tọa lạc tại thủ phủ trà B’Lao (Lâm Đồng) từ năm 1996, là điểm nghỉ chân đặc trưng giữa hành trình vượt đèo Bảo Lộc lên cao nguyên.',
+          specialties: ['Trà Ô Long Tâm Châu', 'Cà phê Arabica Cầu Đất', 'Mứt dâu tằm Đà Lạt'],
+          bestSellers: [
+            { name: 'Trà Ô Long hộp 200g', price: 145000, sold: '500+ hộp/ngày' },
+            { name: 'Cà phê rang xay Bảo Lộc 500g', price: 135000, sold: '430+ gói/ngày' }
+          ]
+        }
+      ]
+    }
+  };
+
+  db.data.tours.forEach(t => {
+    if (!t.routeMap) {
+      t.routeMap = defaultRouteMaps[t.id] || {
+        origin: { name: `Bến xe trung tâm ${t.departureCity || 'TP.HCM'}`, lat: 10.8794, lng: 106.8143 },
+        destination: { name: `Trung tâm ${t.destination}`, lat: 11.9404, lng: 108.4583 },
+        distanceKm: 320,
+        estimatedDuration: '6 giờ 00 phút',
+        polyline: [[10.8794, 106.8143], [11.3500, 107.6000], [11.9404, 108.4583]],
+        stops: [
+          {
+            id: `stop-${t.code.toLowerCase()}`,
+            name: `Trạm dừng chân Mây · Tuyến ${t.destination}`,
+            shortName: `Trạm ${t.destination}`,
+            lat: 11.3500,
+            lng: 107.6000,
+            stopTime: '09:30 – 09:50',
+            durationMinutes: 20,
+            kmFromStart: 160,
+            history: `Trạm dừng chân đạt chuẩn du lịch trên tuyến đường đến ${t.destination}, phục vụ nghỉ ngơi, ăn nhẹ và đặc sản vùng miền chính gốc.`,
+            specialties: [`Đặc sản địa phương ${t.destination}`, 'Cà phê pha máy & nước ép tươi'],
+            bestSellers: [
+              { name: `Hộp quà đặc sản ${t.destination}`, price: 120000, sold: '350+ hộp/ngày' }
+            ]
+          }
+        ]
+      };
+    }
+  });
+  ensureRouteTrafficMetadata(db.data.tours);
 
   // 4. Lịch Khởi Hành (Departures)
   db.data.departures = [
@@ -343,6 +614,12 @@ function runSeed() {
       tourId: 'tour-phuquoc-3n2d',
       departureDate: '2026-12-18T08:30:00Z',
       returnDate: '2026-12-20T17:00:00Z',
+      departureTime: '08:30',
+      estimatedArrivalTime: '14:00 (18/12)',
+      vehicleName: 'Xe Limousine & Cano 3 đảo Mây',
+      vehicleCode: 'MAY-PQ-08 · 68B-018.12',
+      stationName: 'Sân bay Phú Quốc · Cổng đến A1',
+      dropoffStation: 'Bãi Trường Resort Phú Quốc',
       adultPrice: 4290000,
       childPrice: 3000000,
       maxSeats: 16,
@@ -357,6 +634,12 @@ function runSeed() {
       tourId: 'tour-phuquoc-3n2d',
       departureDate: '2026-12-25T08:30:00Z',
       returnDate: '2026-12-27T17:00:00Z',
+      departureTime: '08:30',
+      estimatedArrivalTime: '14:00 (25/12)',
+      vehicleName: 'Xe Limousine & Cano 3 đảo Mây',
+      vehicleCode: 'MAY-PQ-09 · 68B-025.12',
+      stationName: 'Sân bay Phú Quốc · Cổng đến A1',
+      dropoffStation: 'Bãi Trường Resort Phú Quốc',
       adultPrice: 4290000,
       childPrice: 3000000,
       maxSeats: 18,
@@ -371,6 +654,12 @@ function runSeed() {
       tourId: 'tour-phuquoc-daongoc',
       departureDate: '2026-12-20T08:00:00Z',
       returnDate: '2026-12-22T17:00:00Z',
+      departureTime: '08:00',
+      estimatedArrivalTime: '13:30 (20/12)',
+      vehicleName: 'Xe Limousine 16 chỗ Mây',
+      vehicleCode: 'MAY-PQ-12 · 68B-020.12',
+      stationName: 'Sân bay Phú Quốc · Cổng đến A2',
+      dropoffStation: 'Ga Cáp Treo An Thới',
       adultPrice: 4690000,
       childPrice: 3280000,
       maxSeats: 16,
@@ -385,6 +674,12 @@ function runSeed() {
       tourId: 'tour-dalat-sanmay',
       departureDate: '2026-12-18T06:00:00Z',
       returnDate: '2026-12-20T18:00:00Z',
+      departureTime: '06:00',
+      estimatedArrivalTime: '12:30 (18/12)',
+      vehicleName: 'Limousine Giường Phòng Mây Đà Lạt',
+      vehicleCode: 'MAY-DL-05 · 51B-245.18',
+      stationName: 'Nhà văn hóa Thanh Niên Q1 · Cổng Phạm Ngọc Thạch',
+      dropoffStation: 'Bến xe Liên tỉnh Đà Lạt',
       adultPrice: 3490000,
       childPrice: 2440000,
       maxSeats: 16,
@@ -399,6 +694,12 @@ function runSeed() {
       tourId: 'tour-dalat-sanmay',
       departureDate: '2026-12-25T06:00:00Z',
       returnDate: '2026-12-27T18:00:00Z',
+      departureTime: '06:00',
+      estimatedArrivalTime: '12:30 (25/12)',
+      vehicleName: 'Limousine Giường Phòng Mây Đà Lạt',
+      vehicleCode: 'MAY-DL-07 · 51B-245.25',
+      stationName: 'Nhà văn hóa Thanh Niên Q1 · Cổng Phạm Ngọc Thạch',
+      dropoffStation: 'Bến xe Liên tỉnh Đà Lạt',
       adultPrice: 3490000,
       childPrice: 2440000,
       maxSeats: 20,
@@ -413,6 +714,12 @@ function runSeed() {
       tourId: 'tour-dalat-caudat',
       departureDate: '2026-12-19T06:00:00Z',
       returnDate: '2026-12-21T18:00:00Z',
+      departureTime: '06:00',
+      estimatedArrivalTime: '12:30 (19/12)',
+      vehicleName: 'Xe Limousine VIP 14 chỗ',
+      vehicleCode: 'MAY-DL-09 · 51B-192.14',
+      stationName: 'Bến xe Miền Đông Mới · Cổng A3',
+      dropoffStation: 'Khu vực Hồ Xuân Hương Đà Lạt',
       adultPrice: 3890000,
       childPrice: 2720000,
       maxSeats: 14,
@@ -427,6 +734,12 @@ function runSeed() {
       tourId: 'tour-danang-hoian',
       departureDate: '2026-12-19T08:00:00Z',
       returnDate: '2026-12-21T17:00:00Z',
+      departureTime: '08:00',
+      estimatedArrivalTime: '12:00 (19/12)',
+      vehicleName: 'Xe Du Lịch Universe 29 chỗ Mây',
+      vehicleCode: 'MAY-HA-04 · 43B-019.12',
+      stationName: 'Sân bay Đà Nẵng · Cổng Ga Quốc Nội',
+      dropoffStation: 'Phố cổ Hội An · Bến xe Nguyễn Hoàng',
       adultPrice: 3990000,
       childPrice: 2790000,
       maxSeats: 20,
@@ -441,6 +754,12 @@ function runSeed() {
       tourId: 'tour-halong-duthuyen',
       departureDate: '2026-12-20T08:00:00Z',
       returnDate: '2026-12-21T17:00:00Z',
+      departureTime: '08:00',
+      estimatedArrivalTime: '11:30 (20/12)',
+      vehicleName: 'Xe Limousine Cao tốc Hà Nội – Hạ Long',
+      vehicleCode: 'MAY-HL-03 · 29B-520.12',
+      stationName: 'Nhà hát lớn Hà Nội · Bến đón đoàn',
+      dropoffStation: 'Cảng tàu khách Quốc tế Tuần Châu',
       adultPrice: 3790000,
       childPrice: 2650000,
       maxSeats: 16,
@@ -455,6 +774,12 @@ function runSeed() {
       tourId: 'tour-ninhbinh-disan',
       departureDate: '2026-12-22T07:30:00Z',
       returnDate: '2026-12-23T18:00:00Z',
+      departureTime: '07:30',
+      estimatedArrivalTime: '09:45 (22/12)',
+      vehicleName: 'Xe Limousine 16 chỗ Mây Di Sản',
+      vehicleCode: 'MAY-NB-02 · 29B-322.12',
+      stationName: 'Nhà hát lớn Hà Nội · Điểm đón 01',
+      dropoffStation: 'Bến thuyền Tràng An Ninh Bình',
       adultPrice: 2490000,
       childPrice: 1740000,
       maxSeats: 16,
@@ -469,12 +794,38 @@ function runSeed() {
       tourId: 'tour-quynhon-biengoi',
       departureDate: '2026-12-26T08:00:00Z',
       returnDate: '2026-12-28T17:00:00Z',
+      departureTime: '08:00',
+      estimatedArrivalTime: '12:30 (26/12)',
+      vehicleName: 'Xe Du Lịch Mây Xứ Nẫu',
+      vehicleCode: 'MAY-QN-06 · 77B-026.12',
+      stationName: 'Sân bay Phù Cát · Cổng chính',
+      dropoffStation: 'Quảng trường Quy Nhơn',
       adultPrice: 3690000,
       childPrice: 2580000,
       maxSeats: 16,
       minSeats: 6,
       bookingDeadline: '2026-12-19T23:59:59Z',
       pickupPoint: 'Sân bay Phù Cát · 08:30',
+      status: 'OPEN'
+    },
+    {
+      id: 'dep-nt-2012',
+      code: 'NT2012',
+      tourId: 'tour-nhatrang-bienxanh',
+      departureDate: '2026-12-20T06:30:00Z',
+      returnDate: '2026-12-22T20:00:00Z',
+      departureTime: '06:30',
+      estimatedArrivalTime: '13:30 (20/12)',
+      vehicleName: 'Limousine Giường Phòng Mây 22 chỗ',
+      vehicleCode: 'MAY-NT-01 · 51B-368.88',
+      stationName: 'Bến xe Miền Đông Mới · Cổng B2 (TP. Thủ Đức)',
+      dropoffStation: 'Bến xe Phía Nam Nha Trang',
+      adultPrice: 3590000,
+      childPrice: 2510000,
+      maxSeats: 22,
+      minSeats: 6,
+      bookingDeadline: '2026-12-13T23:59:59Z',
+      pickupPoint: 'Bến xe Miền Đông Mới · Cổng B2 · 06:30',
       status: 'OPEN'
     }
   ];
@@ -484,7 +835,8 @@ function runSeed() {
     { id: 'assign-01', guideId: 'guide-01', departureId: 'dep-pq-1812', assignedAt: new Date().toISOString() },
     { id: 'assign-02', guideId: 'guide-01', departureId: 'dep-pq-2512', assignedAt: new Date().toISOString() },
     { id: 'assign-03', guideId: 'guide-02', departureId: 'dep-dl-1812', assignedAt: new Date().toISOString() },
-    { id: 'assign-04', guideId: 'guide-03', departureId: 'dep-hl-2012', assignedAt: new Date().toISOString() }
+    { id: 'assign-04', guideId: 'guide-03', departureId: 'dep-hl-2012', assignedAt: new Date().toISOString() },
+    { id: 'assign-05', guideId: 'guide-04', departureId: 'dep-nt-2012', assignedAt: new Date().toISOString() }
   ];
 
   // 6. Bookings mẫu (khớp số chỗ và thông tin khách Figma)
@@ -496,6 +848,7 @@ function runSeed() {
       departureId: 'dep-pq-1812',
       adultsCount: 2,
       childrenCount: 0,
+      seatNumbers: ['A01', 'A02'],
       totalAmount: 8580000,
       depositAmount: 2574000,
       remainingAmount: 6006000,
@@ -534,6 +887,7 @@ function runSeed() {
       departureId: 'dep-pq-1812',
       adultsCount: 2,
       childrenCount: 0,
+      seatNumbers: ['A03', 'A04'],
       totalAmount: 8580000,
       depositAmount: 2574000,
       remainingAmount: 6006000,
@@ -553,6 +907,7 @@ function runSeed() {
       departureId: 'dep-dl-1812',
       adultsCount: 4,
       childrenCount: 0,
+      seatNumbers: ['A01', 'A02', 'A03', 'A04'],
       totalAmount: 13960000,
       depositAmount: 4188000,
       remainingAmount: 9772000,
@@ -572,6 +927,7 @@ function runSeed() {
       departureId: 'dep-ha-1912',
       adultsCount: 2,
       childrenCount: 0,
+      seatNumbers: ['A03', 'A04'],
       totalAmount: 7980000,
       depositAmount: 2394000,
       remainingAmount: 5586000,
@@ -591,6 +947,7 @@ function runSeed() {
       departureId: 'dep-hl-2012',
       adultsCount: 3,
       childrenCount: 0,
+      seatNumbers: ['A01', 'A02', 'A03'],
       totalAmount: 11370000,
       depositAmount: 3411000,
       remainingAmount: 7959000,
@@ -602,6 +959,66 @@ function runSeed() {
       notes: '',
       checkedIn: false,
       createdAt: new Date().toISOString()
+    },
+    {
+      id: 'bk-my261150',
+      bookingCode: 'MY261150',
+      userId: 'usr-customer-01',
+      departureId: 'dep-nb-2212',
+      adultsCount: 2,
+      childrenCount: 0,
+      seatNumbers: ['A01', 'A02'],
+      totalAmount: 4980000,
+      depositAmount: 1494000,
+      remainingAmount: 3486000,
+      status: 'PAID_FULL',
+      holdExpiresAt: new Date(Date.now() - 86400000).toISOString(),
+      contactName: 'Nguyễn Minh Anh',
+      contactPhone: '090 123 4567',
+      contactEmail: 'minhanh@email.com',
+      notes: 'Đón tại Nhà hát lớn Hà Nội',
+      checkedIn: false,
+      createdAt: new Date(Date.now() - 86400000 * 3).toISOString()
+    },
+    {
+      id: 'bk-my261120',
+      bookingCode: 'MY261120',
+      userId: 'usr-customer-01',
+      departureId: 'dep-ha-1912',
+      adultsCount: 2,
+      childrenCount: 0,
+      seatNumbers: ['B03', 'B04'],
+      totalAmount: 7980000,
+      depositAmount: 2394000,
+      remainingAmount: 5586000,
+      status: 'CANCELLED',
+      holdExpiresAt: new Date(Date.now() - 86400000 * 5).toISOString(),
+      contactName: 'Nguyễn Minh Anh',
+      contactPhone: '090 123 4567',
+      contactEmail: 'minhanh@email.com',
+      notes: 'Đổi kế hoạch công tác',
+      checkedIn: false,
+      createdAt: new Date(Date.now() - 86400000 * 6).toISOString()
+    },
+    {
+      id: 'bk-my261209',
+      bookingCode: 'MY261209',
+      userId: 'usr-customer-01',
+      departureId: 'dep-nt-2012',
+      adultsCount: 2,
+      childrenCount: 0,
+      seatNumbers: ['A03', 'A04'],
+      totalAmount: 7180000,
+      depositAmount: 2154000,
+      remainingAmount: 5026000,
+      status: 'DEPOSITED',
+      holdExpiresAt: new Date(Date.now() - 1800000).toISOString(),
+      contactName: 'Nguyễn Minh Anh',
+      contactPhone: '090 123 4567',
+      contactEmail: 'minhanh@email.com',
+      notes: '2 ghế tầng dưới gần cửa sổ',
+      checkedIn: false,
+      createdAt: new Date(Date.now() - 1200000).toISOString()
     }
   ];
 
@@ -612,7 +1029,37 @@ function runSeed() {
     { id: 'pay-03', bookingId: 'bk-my261189', transactionId: 'TXN-MY261189', paymentType: 'DEPOSIT', gateway: 'MOMO', amount: 2574000, status: 'SUCCESS', createdAt: new Date().toISOString() },
     { id: 'pay-04', bookingId: 'bk-my261202', transactionId: 'TXN-MY261202', paymentType: 'DEPOSIT', gateway: 'VNPAY', amount: 4188000, status: 'SUCCESS', createdAt: new Date().toISOString() },
     { id: 'pay-05', bookingId: 'bk-my261203', transactionId: 'TXN-MY261203', paymentType: 'DEPOSIT', gateway: 'PAYOS', amount: 2394000, status: 'SUCCESS', createdAt: new Date().toISOString() },
-    { id: 'pay-06', bookingId: 'bk-my261204', transactionId: 'TXN-MY261204', paymentType: 'FULL', gateway: 'PAYOS', amount: 11370000, status: 'SUCCESS', createdAt: new Date().toISOString() }
+    { id: 'pay-06', bookingId: 'bk-my261204', transactionId: 'TXN-MY261204', paymentType: 'FULL', gateway: 'PAYOS', amount: 11370000, status: 'SUCCESS', createdAt: new Date().toISOString() },
+    { id: 'pay-07', bookingId: 'bk-my261150', transactionId: 'TXN-MY261150', paymentType: 'FULL', gateway: 'PAYOS', amount: 4980000, status: 'SUCCESS', createdAt: new Date(Date.now() - 86400000 * 3).toISOString() },
+    { id: 'pay-08', bookingId: 'bk-my261209', transactionId: 'TXN-MY261209', paymentType: 'DEPOSIT', gateway: 'PAYOS', amount: 2154000, status: 'SUCCESS', createdAt: new Date(Date.now() - 1200000).toISOString() }
+  ];
+
+  // 7b. Thông báo đặt vé mẫu (hiển thị tại Đơn của tôi)
+  db.data.notifications = [
+    {
+      id: 'notif-01',
+      userId: 'usr-customer-01',
+      userEmail: 'minhanh@email.com',
+      bookingId: 'bk-my261209',
+      bookingCode: 'MY261209',
+      type: 'BOOKING_DEPOSITED',
+      title: 'Đặt vé tour xe thành công · MY261209',
+      message: 'TP.HCM – Nha Trang · Limousine Giường Phòng Mây 22 chỗ (MAY-NT-01 · 51B-368.88) · Ghế A03, A04 · Xuất phát 06:30 tại Bến xe Miền Đông Mới · Cổng B2.',
+      read: false,
+      createdAt: new Date(Date.now() - 1200000).toISOString()
+    },
+    {
+      id: 'notif-02',
+      userId: 'usr-customer-01',
+      userEmail: 'minhanh@email.com',
+      bookingId: 'bk-my261201',
+      bookingCode: 'MY261201',
+      type: 'BOOKING_DEPOSITED',
+      title: 'Xác nhận vé tour Phú Quốc · MY261201',
+      message: 'Phú Quốc · Chạm biển xanh · Ghế A01, A02 · Xuất phát 08:30 tại Sân bay Phú Quốc.',
+      read: true,
+      createdAt: new Date(Date.now() - 3600000).toISOString()
+    }
   ];
 
   // 8. Yêu cầu Tour thiết kế riêng (Page 27)
@@ -771,8 +1218,52 @@ function runSeed() {
   console.log('[SEED] Hoàn tất nạp dữ liệu mẫu Mây Travel!');
 }
 
+function ensureRouteTrafficMetadata(tours = []) {
+  for (const t of tours) {
+    if (!t.routeMap) continue;
+    t.routeMap.isFixedRoute = true;
+    const pts = t.routeMap.polyline || [];
+    if (!Array.isArray(t.routeMap.trafficSegments) || t.routeMap.trafficSegments.length === 0) {
+      if (pts.length >= 3) {
+        const mid = Math.max(1, Math.floor(pts.length / 2));
+        t.routeMap.trafficSegments = [
+          {
+            id: `seg-${t.id}-1`,
+            name: `Chặng xuất phát · ${t.routeMap.origin?.name || 'Điểm đi'}`,
+            status: 'MODERATE',
+            label: 'Có thể kẹt xe',
+            speedKmh: 45,
+            delayMinutes: 5,
+            coords: pts.slice(0, mid + 1)
+          },
+          {
+            id: `seg-${t.id}-2`,
+            name: `Chặng chính tuyến cao tốc`,
+            status: 'CLEAR',
+            label: 'Không kẹt xe',
+            speedKmh: 85,
+            delayMinutes: 0,
+            coords: pts.slice(mid)
+          }
+        ];
+      } else if (pts.length === 2) {
+        const p0 = pts[0];
+        const p1 = pts[1];
+        const m1 = [Number(((p0[0] * 2 + p1[0]) / 3).toFixed(4)), Number(((p0[1] * 2 + p1[1]) / 3).toFixed(4))];
+        const m2 = [Number(((p0[0] + p1[0] * 2) / 3).toFixed(4)), Number(((p0[1] + p1[1] * 2) / 3).toFixed(4))];
+        t.routeMap.polyline = [p0, m1, m2, p1];
+        t.routeMap.trafficSegments = [
+          { id: `seg-${t.id}-1`, name: 'Chặng xuất phát đô thị', status: 'JAM', label: 'Kẹt xe', speedKmh: 28, delayMinutes: 10, coords: [p0, m1] },
+          { id: `seg-${t.id}-2`, name: 'Chặng cao tốc / quốc lộ', status: 'CLEAR', label: 'Không kẹt xe', speedKmh: 85, delayMinutes: 0, coords: [m1, m2] },
+          { id: `seg-${t.id}-3`, name: `Chặng vào ${t.destination}`, status: 'MODERATE', label: 'Có thể kẹt xe', speedKmh: 45, delayMinutes: 5, coords: [m2, p1] }
+        ];
+      }
+    }
+  }
+}
+
 if (require.main === module) {
   runSeed();
 }
 
-module.exports = { runSeed };
+module.exports = { runSeed, ensureRouteTrafficMetadata };

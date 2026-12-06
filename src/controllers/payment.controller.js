@@ -101,7 +101,30 @@ const PaymentController = {
           status: 'SUCCESS',
           createdAt: new Date().toISOString()
         });
+
         db.save();
+
+        const dep = booking.departure || TourModel.findDepartureById(booking.departureId);
+        const vInfo = booking.vehicleInfo || {};
+        const vLabel = vInfo.vehicleTypeLabel || dep?.vehicleTypeLabel || '';
+        const tourName = booking.tour?.name || 'Tour du lịch Mây';
+        const seatLabel = (booking.seatNumbers || []).length ? `Ghế ${booking.seatNumbers.join(', ')}` : `${(booking.adultsCount || 0) + (booking.childrenCount || 0)} khách`;
+        const routeNote = vInfo.hasRestStops === false
+          ? `Chạy thẳng không ghé trạm · ${vInfo.stationName || dep?.stationName || ''} → ${vInfo.dropoffStation || dep?.dropoffStation || ''}`
+          : `Xuất phát ${vInfo.departureTime || dep?.departureTime || '08:00'} tại ${vInfo.stationName || dep?.stationName || dep?.pickupPoint || ''}`;
+        if (nextStatus === BookingStatus.DEPOSITED || nextStatus === BookingStatus.PAID_FULL) {
+          BookingModel.addNotification({
+            userId: booking.userId || null,
+            userEmail: booking.contactEmail || '',
+            bookingId: booking.id,
+            bookingCode: booking.bookingCode,
+            type: nextStatus === BookingStatus.PAID_FULL ? 'BOOKING_PAID_FULL' : 'BOOKING_DEPOSITED',
+            title: nextStatus === BookingStatus.PAID_FULL
+              ? `Hoàn tất vé điện tử ${booking.bookingCode}`
+              : `Đặt vé tour xe thành công · ${booking.bookingCode}`,
+            message: `${tourName}${vLabel ? ` · ${vLabel}` : ''} · ${vInfo.vehicleName || dep?.vehicleName || 'Xe du lịch Mây'} (${vInfo.vehicleCode || dep?.vehicleCode || ''}) · ${seatLabel} · ${routeNote} · Dự kiến đến ${vInfo.estimatedArrivalTime || dep?.estimatedArrivalTime || ''}.`
+          });
+        }
 
         if (nextStatus === BookingStatus.REFUNDED) {
           EmailService.sendRefundOrCancellationNotice(booking, { refundAmount: payload.amount });

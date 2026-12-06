@@ -8,11 +8,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <link rel="stylesheet" href="/styles.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 </head>
 <body class="min-h-screen flex flex-col">
 
-  <!-- TOP PORTAL NAVIGATION BAR (Phân tách 3 cổng đăng nhập riêng: Khách / Admin / HDV) -->
+  <!-- TOP NAVIGATION BAR (Giao diện thuần Khách hàng) -->
   <div class="bg-slate-900 text-white px-3 py-2 sticky top-0 z-50 border-b border-slate-800">
     <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
       <div class="flex items-center gap-1.5">
@@ -23,14 +25,9 @@
           <i class="fa-solid fa-cloud mr-1"></i> Mây AI
         </button>
       </div>
-      <div class="flex items-center gap-2 text-xs">
-        <span class="text-slate-400 hidden sm:inline">Cổng nội bộ:</span>
-        <a href="/admin" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium whitespace-nowrap transition">
-          <i class="fa-solid fa-shield-halved mr-1 text-sky-400"></i> Đăng nhập Admin / ĐH
-        </a>
-        <a href="/guide" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium whitespace-nowrap transition">
-          <i class="fa-solid fa-user-tie mr-1 text-amber-400"></i> Đăng nhập HDV
-        </a>
+      <div class="text-xs text-slate-300 hidden sm:flex items-center gap-1.5">
+        <i class="fa-solid fa-compass text-sky-400"></i>
+        <span>Mây Travel · Du lịch theo cách bạn</span>
       </div>
     </div>
   </div>
@@ -71,15 +68,26 @@
           <span class="w-5 h-0.5 bg-transparent rounded-full mb-0.5" id="cnav-ind-custom"></span>
           <span class="text-xs">Tour riêng</span>
         </button>
-        <button onclick="navigateCustomer('orders')" id="cnav-orders" class="flex flex-col items-center gap-1 px-3 py-1 text-slate-500 font-medium">
+        <button onclick="navigateCustomer('orders')" id="cnav-orders" class="relative flex flex-col items-center gap-1 px-3 py-1 text-slate-500 font-medium">
           <span class="w-5 h-0.5 bg-transparent rounded-full mb-0.5" id="cnav-ind-orders"></span>
           <span class="text-xs">Đơn của tôi</span>
+          <span id="cnav-orders-badge" class="hidden absolute -top-0.5 right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold flex items-center justify-center shadow">0</span>
         </button>
         <button onclick="navigateCustomer('account')" id="cnav-account" class="flex flex-col items-center gap-1 px-3 py-1 text-slate-500 font-medium">
           <span class="w-5 h-0.5 bg-transparent rounded-full mb-0.5" id="cnav-ind-account"></span>
           <span class="text-xs">Tài khoản</span>
         </button>
       </nav>
+    </div>
+
+    <!-- Customer Order Action Modal (Payment / Cancel Preview) -->
+    <div id="customer-order-modal-backdrop" onclick="if(event.target===this) closeCustomerOrderModal()" class="hidden fixed inset-0 bg-slate-900/50 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div class="w-full max-w-[440px] bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl p-5 relative max-h-[90vh] overflow-y-auto">
+        <button onclick="closeCustomerOrderModal()" aria-label="Đóng" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+        <div id="customer-order-modal-body"></div>
+      </div>
     </div>
 
     <!-- Floating Mây AI Bottom Sheet (Page 21) -->

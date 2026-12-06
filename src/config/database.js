@@ -21,7 +21,8 @@ class DatabaseStore {
       customTourRequests: [],
       blogPosts: [],
       refundPolicies: [],
-      emailLogs: []
+      emailLogs: [],
+      notifications: []
     };
     this._txQueue = Promise.resolve();
     this.load();
@@ -32,7 +33,7 @@ class DatabaseStore {
       try {
         const raw = fs.readFileSync(DB_STORE_PATH, 'utf-8');
         const parsed = JSON.parse(raw);
-        this.data = { emailLogs: [], ...parsed };
+        this.data = { emailLogs: [], notifications: [], ...parsed };
       } catch {
         // Fallback if corrupted
       }

@@ -24,11 +24,39 @@ const BlogController = require('./controllers/blog.controller');
 const UserModel = require('./models/user.model');
 const { expirePendingHolds, BookingStatus } = require('./services/booking.service');
 
-// Đảm bảo dữ liệu mẫu Mây đầy đủ
+// Đảm bảo dữ liệu mẫu Mây đầy đủ (bao gồm tuyến TP.HCM - Nha Trang, bản đồ trạm dừng & thông báo)
 const seedModule = require('./seed/seed');
-if (!db.data.tours || db.data.tours.length === 0 || !db.data.blogPosts || db.data.blogPosts.length === 0) {
+if (
+  !db.data.tours ||
+  db.data.tours.length === 0 ||
+  !db.data.blogPosts ||
+  db.data.blogPosts.length === 0 ||
+  !db.data.tours.some(t => t.id === 'tour-nhatrang-bienxanh' && t.routeMap) ||
+  !Array.isArray(db.data.notifications)
+) {
   seedModule.runSeed();
+} else if (!db.data.tours.every(t => t.routeMap?.trafficSegments?.length)) {
+  const ntTour = db.data.tours.find(t => t.id === 'tour-nhatrang-bienxanh');
+  if (ntTour && ntTour.routeMap && !ntTour.routeMap.trafficSegments) {
+    ntTour.routeMap.isFixedRoute = true;
+    ntTour.routeMap.routeName = 'Tuyến cố định: BX Miền Đông Mới → Cao tốc LT–DG → Phan Thiết → Vĩnh Hảo → Cam Lâm → Nha Trang';
+    ntTour.routeMap.polyline = [
+      [10.8794, 106.8143], [10.8350, 106.8850], [10.7850, 107.0150],
+      [10.9460, 107.1450], [10.9280, 107.5200], [10.9804, 108.1120],
+      [11.2150, 108.4850], [11.5640, 108.8900], [11.9214, 109.1591],
+      [12.1150, 109.1680], [12.2388, 109.1967]
+    ];
+    ntTour.routeMap.trafficSegments = [
+      { id: 'seg-nt-1', name: 'BX Miền Đông Mới → Nút giao Long Thành', status: 'JAM', label: 'Kẹt xe', speedKmh: 25, delayMinutes: 15, coords: [[10.8794, 106.8143], [10.8350, 106.8850], [10.7850, 107.0150]] },
+      { id: 'seg-nt-2', name: 'Cao tốc Long Thành – Dầu Giây → Phan Thiết', status: 'CLEAR', label: 'Không kẹt xe', speedKmh: 90, delayMinutes: 0, coords: [[10.7850, 107.0150], [10.9460, 107.1450], [10.9280, 107.5200], [10.9804, 108.1120]] },
+      { id: 'seg-nt-3', name: 'Cao tốc Vĩnh Hảo – Cam Lâm → Trạm Cam Ranh', status: 'CLEAR', label: 'Không kẹt xe', speedKmh: 85, delayMinutes: 0, coords: [[10.9804, 108.1120], [11.2150, 108.4850], [11.5640, 108.8900], [11.9214, 109.1591]] },
+      { id: 'seg-nt-4', name: 'Cửa ngõ Cam Ranh → BX Phía Nam Nha Trang', status: 'MODERATE', label: 'Có thể kẹt xe', speedKmh: 40, delayMinutes: 8, coords: [[11.9214, 109.1591], [12.1150, 109.1680], [12.2388, 109.1967]] }
+    ];
+  }
+  seedModule.ensureRouteTrafficMetadata(db.data.tours);
+  db.save();
 }
+UserModel.syncWithSupabase().catch(() => {});
 
 // Tác vụ định kỳ (Cron): Quét và tự động nhả chỗ quá hạn 15 phút (BR-02)
 const cronTimer = setInterval(() => {
@@ -121,10 +149,10 @@ const server = http.createServer(async (req, res) => {
   authMiddleware(req, res, () => {});
 
   try {
-    // 1. Auth (Đăng nhập theo từng cổng, Đăng ký khách, Kiểm tra phiên)
+    // 1. Auth (Đăng nhập theo từng cổng, Đăng ký khách, Hồ sơ cá nhân, Kiểm tra phiên)
     if (pathname === '/api/auth/login' && method === 'POST') {
       const { email, password, expectedPortal } = req.body;
-      const user = UserModel.findByEmail(email || '');
+      const user = await UserModel.findByEmailAsync(email || '');
       if (!user || !UserModel.verifyPassword(user, password || '')) {
         return res.status(401).json({ status: 'error', message: 'Email hoặc mật khẩu không chính xác.' });
       }
@@ -157,7 +185,7 @@ const server = http.createServer(async (req, res) => {
         status: 'success',
         data: {
           token,
-          user: { id: user.id, email: user.email, fullName: user.fullName, phone: user.phone, role: user.role, guideId: user.guideId || null }
+          user: UserModel.toSafeUser(user)
         }
       });
     }
@@ -167,48 +195,95 @@ const server = http.createServer(async (req, res) => {
       if (!fullName || !email || !phone || !password || password.length < 8) {
         return res.status(400).json({ status: 'error', message: 'Vui lòng nhập đầy đủ thông tin và mật khẩu tối thiểu 8 ký tự.' });
       }
-      if (UserModel.findByEmail(email)) {
+      if (await UserModel.findByEmailAsync(email)) {
         return res.status(409).json({ status: 'error', message: 'Email này đã được đăng ký.' });
       }
-      const newUser = UserModel.create({ fullName, email, phone, password, role: 'CUSTOMER' });
+      const newUser = await UserModel.createAsync({ fullName, email, phone, password, role: 'CUSTOMER' });
       const token = createToken(newUser);
       return res.status(201).json({
         status: 'success',
         data: {
           token,
-          user: { id: newUser.id, email: newUser.email, fullName: newUser.fullName, phone: newUser.phone, role: newUser.role }
+          user: UserModel.toSafeUser(newUser)
         }
       });
     }
 
     if (pathname === '/api/auth/me' && method === 'GET') {
+      if (req.user?.id) {
+        const fresh = await UserModel.findByIdAsync(req.user.id);
+        if (fresh) {
+          return res.json({ status: 'success', data: { user: UserModel.toSafeUser(fresh) } });
+        }
+      }
       return res.json({ status: 'success', data: { user: req.user } });
+    }
+
+    if (pathname === '/api/auth/profile' && method === 'PATCH') {
+      if (!requireAuth(req, res)) return;
+      const { fullName, phone, address, dateOfBirth, gender, avatarUrl } = req.body || {};
+      if (avatarUrl && String(avatarUrl).length > 750000) {
+        return res.status(400).json({ status: 'error', message: 'Ảnh đại diện quá lớn, vui lòng chọn ảnh nhỏ hơn.' });
+      }
+      const updated = await UserModel.updateProfileAsync(req.user.id, {
+        fullName, phone, address, dateOfBirth, gender, avatarUrl
+      });
+      if (!updated) {
+        return res.status(404).json({ status: 'error', message: 'Không tìm thấy tài khoản.' });
+      }
+      return res.json({
+        status: 'success',
+        message: 'Đã cập nhật hồ sơ cá nhân!',
+        data: { user: updated }
+      });
     }
 
     // 1b. Admin-only Account & Role Management (Chỉ ADMIN, chặn OPERATOR/GUIDE/CUSTOMER)
     if (pathname === '/api/users' && method === 'GET') {
       if (!checkRole(req, res, ['ADMIN'])) return;
-      return res.json({ status: 'success', data: UserModel.findAllSafe() });
+      const users = await UserModel.findAllSafeAsync();
+      return res.json({ status: 'success', data: users });
     }
     if (pathname === '/api/users' && method === 'POST') {
       if (!checkRole(req, res, ['ADMIN'])) return;
-      const { fullName, email, phone, password, role, routes } = req.body;
+      const { fullName, email, phone, password, role, routes, address, dateOfBirth, gender, avatarUrl } = req.body;
       if (!fullName || !email || !password || !role) {
         return res.status(400).json({ status: 'error', message: 'Thiếu thông tin tạo tài khoản.' });
       }
-      if (UserModel.findByEmail(email)) {
+      if (await UserModel.findByEmailAsync(email)) {
         return res.status(409).json({ status: 'error', message: 'Email đã tồn tại.' });
       }
-      const created = UserModel.create({ fullName, email, phone: phone || '', password, role, routes });
-      const { passwordHash, ...safe } = created;
-      return res.status(201).json({ status: 'success', data: safe });
+      const created = await UserModel.createAsync({
+        fullName, email, phone: phone || '', password, role, routes, address, dateOfBirth, gender, avatarUrl
+      });
+      return res.status(201).json({ status: 'success', data: UserModel.toSafeUser(created) });
     }
     if (pathname.startsWith('/api/users/') && pathname.endsWith('/role') && method === 'PATCH') {
       if (!checkRole(req, res, ['ADMIN'])) return;
       const userId = pathname.split('/')[3];
-      const updated = UserModel.updateRole(userId, req.body.role);
+      const updated = await UserModel.updateByAdminAsync(userId, { role: req.body.role });
       if (!updated) return res.status(404).json({ status: 'error', message: 'Không tìm thấy tài khoản.' });
       return res.json({ status: 'success', data: updated });
+    }
+    if (pathname.startsWith('/api/users/') && pathname.split('/').length === 4 && method === 'PATCH') {
+      if (!checkRole(req, res, ['ADMIN'])) return;
+      const userId = pathname.split('/')[3];
+      const { fullName, email, phone, address, dateOfBirth, gender, avatarUrl, role, password } = req.body || {};
+      if (avatarUrl && String(avatarUrl).length > 750000) {
+        return res.status(400).json({ status: 'error', message: 'Ảnh đại diện quá lớn.' });
+      }
+      try {
+        const updated = await UserModel.updateByAdminAsync(userId, {
+          fullName, email, phone, address, dateOfBirth, gender, avatarUrl, role, password
+        });
+        if (!updated) return res.status(404).json({ status: 'error', message: 'Không tìm thấy tài khoản.' });
+        return res.json({ status: 'success', message: 'Đã cập nhật thông tin người dùng!', data: updated });
+      } catch (err) {
+        if (err.message === 'EMAIL_EXISTS') {
+          return res.status(409).json({ status: 'error', message: 'Email này đã được sử dụng bởi tài khoản khác.' });
+        }
+        throw err;
+      }
     }
 
     // 2. Tours & Departures (Công khai GET, Chỉ OPERATOR/ADMIN POST)
@@ -226,6 +301,10 @@ const server = http.createServer(async (req, res) => {
     if (pathname === '/api/departures' && method === 'POST') {
       if (!checkRole(req, res, ['OPERATOR', 'ADMIN'])) return;
       return TourController.createDeparture(req, res);
+    }
+    if (pathname.startsWith('/api/departures/') && pathname.endsWith('/seats') && method === 'GET') {
+      req.params.id = pathname.split('/')[3];
+      return BookingController.seatMap(req, res);
     }
 
     // 3. Bookings (Yêu cầu đăng nhập: CUSTOMER xem/đặt/huỷ đơn của mình, OPERATOR/ADMIN quản lý tất cả)
@@ -249,6 +328,14 @@ const server = http.createServer(async (req, res) => {
       if (!requireAuth(req, res)) return;
       req.params.id = pathname.split('/')[3];
       return BookingController.detail(req, res);
+    }
+    if (pathname === '/api/notifications' && method === 'GET') {
+      if (!requireAuth(req, res)) return;
+      return BookingController.notifications(req, res);
+    }
+    if (pathname === '/api/notifications/read' && method === 'POST') {
+      if (!requireAuth(req, res)) return;
+      return BookingController.markNotificationsRead(req, res);
     }
 
     // 4. Payments

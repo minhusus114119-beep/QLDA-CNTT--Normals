@@ -240,6 +240,68 @@
   - Nhắc nhở hạn thanh toán -> Tự động gửi Email trước hạn quyết toán (ví dụ: 7 ngày trước ngày khởi hành).
   - Tour bị thay đổi hoặc hủy do không đủ khách -> Gửi thông báo kèm hướng dẫn chọn phương án đền bù/hoàn tiền.
 
+### FR-15: Trang "Đơn của tôi" & Vé Điện Tử (My Orders & E-Ticket)
+- **Mô tả**: Không gian quản lý đơn đặt tour cá nhân dành cho khách hàng đã đăng nhập (`CUSTOMER`), cho phép theo dõi trạng thái, hoàn tất thanh toán và tra cứu vé điện tử.
+- **Phân nhóm trạng thái (Tabs)**:
+  - **Sắp đi**: Các đơn ở trạng thái `DEPOSITED` (Đã cọc 30%) và `PAID_FULL` (Đã thanh toán đủ 100%).
+  - **Chờ thanh toán**: Các đơn ở trạng thái `PENDING_HOLD` còn hạn giữ chỗ 15 phút (hiển thị bộ đếm ngược thời gian giữ chỗ còn lại và nút tiếp tục thanh toán cọc).
+  - **Đã hủy / Hết hạn**: Các đơn ở trạng thái `CANCELLED`, `HOLD_EXPIRED` và `REFUNDED`.
+- **Chi tiết đơn & Vé điện tử (`order_detail`)**:
+  - Hiển thị đầy đủ mã đặt chỗ (`booking_code`), mã QR vé điện tử, trạng thái thanh toán, thông tin tour & lịch khởi hành, điểm đón (`pickup_point`), số lượng khách, thông tin liên hệ và ghi chú.
+  - Hiển thị thông tin **Hướng dẫn viên phụ trách** (Họ tên, số điện thoại liên hệ) nếu lịch khởi hành đã được điều hành phân công HDV.
+  - Hiển thị lịch sử giao dịch thanh toán (`payments`) và tiến độ thanh toán (Đã thanh toán / Còn lại cần thanh toán / Hạn quyết toán).
+- **Thao tác trên đơn**:
+  - Đơn `PENDING_HOLD`: Tiếp tục thanh toán đặt cọc 30% trước khi hết 15 phút hoặc hủy giữ chỗ.
+  - Đơn `DEPOSITED`: Thanh toán phần còn lại 70% qua cổng thanh toán (VietQR / VNPay / MoMo) để chuyển sang `PAID_FULL`.
+  - Đơn `PENDING_HOLD` hoặc `DEPOSITED`: Hủy đơn kèm bảng xem trước số tiền được hoàn tính theo chính sách BR-03 trước khi xác nhận.
+  - Bộ lọc/tìm kiếm nhanh theo mã đơn hoặc tên tour ngay trong trang "Đơn của tôi".
+
+### FR-16: Thông Báo Đặt Vé Tour Xe, Chi Tiết Chuyến Xe & Bản Đồ Lịch Trình Trạm Dừng Chân
+- **Mô tả**: Mở rộng trang "Đơn của tôi" thành trung tâm theo dõi vé tour xe và hành trình di chuyển trực quan cho khách hàng sau khi tìm và đặt được chuyến còn chỗ, đồng thời lưu trữ thông báo đăng ký vé tour của khách cho cả khách hàng và Điều hành/Admin.
+- **Thông báo đặt vé & lưu lịch sử thông báo (`notifications`)**:
+  - Ngay khi khách giữ chỗ (`BOOKING_HOLD`), thanh toán đặt cọc (`BOOKING_DEPOSITED`), thanh toán đủ (`BOOKING_PAID_FULL`) hoặc huỷ đơn (`BOOKING_CANCELLED`), hệ thống lưu bản ghi thông báo vào kho dữ liệu gắn với tài khoản khách hàng, mã đơn (`bookingCode`), tên tour, chuyến xe và danh sách số ghế.
+  - Khách hàng truy cập `GET /api/notifications` (hoặc `GET /api/bookings`): thanh điều hướng dưới cùng (`Đơn của tôi`) hiển thị huy hiệu số thông báo chưa đọc; bên trong trang "Đơn của tôi" hiển thị hộp thông báo đặt vé (hỗ trợ mở rộng xem toàn bộ lịch sử thông báo đã lưu, mở nhanh chi tiết vé/bản đồ và đánh dấu đã đọc qua `POST /api/notifications/read`).
+  - Điều hành viên / Admin tại `/admin` xem được danh sách thông báo đăng ký vé tour của khách hàng thông qua nút **Thông báo** trên thanh đầu trang và đánh dấu đã đọc.
+- **Chi tiết vé tour xe**:
+  - Hiển thị đầy đủ: Ngày đi – ngày về, lịch trình từng ngày, thời gian xuất phát, thời gian dự kiến đến, tên chuyến xe, mã hiệu chuyến xe (biển số/mã hiệu), tên bến xe đón/trả, danh sách số ghế được cấp tự động (ví dụ `A03, A04`).
+- **Mục Lịch trình chuyến đi & Bản đồ tuyến đường (kế bên Chi tiết vé)**:
+  - Trong màn hình Chi tiết đơn, cung cấp 2 tab cạnh nhau: **Chi tiết vé** và **Lịch trình & Bản đồ**.
+  - Bản đồ vẽ tuyến đường di chuyển từ điểm xuất phát đến điểm đến (ví dụ: TP. Hồ Chí Minh → Nha Trang), hỗ trợ phóng to, thu nhỏ, kéo xem bản đồ.
+  - Hiển thị các biểu tượng trạm dừng chân dọc tuyến đường (ví dụ: **Trạm dừng chân Bò Long Thành**). Khi người dùng bấm vào biểu tượng trạm trên bản đồ (hoặc chọn trạm trong danh sách dọc tuyến), hệ thống mở thẻ thông tin chi tiết về trạm gồm: **lịch sử hình thành trạm**, **đặc sản nổi bật của trạm** và **các mặt hàng bán chạy** kèm giá tham khảo.
+
+### FR-17: Hồ Sơ Cá Nhân Khách Hàng, Tách Biệt Cổng Quản Lý & Quản Trị Người Dùng (Supabase)
+- **Mô tả**: Đảm bảo giao diện khách hàng (`/`) thuần túy cho khách du lịch, cho phép người dùng tự chỉnh sửa thông tin cá nhân kèm ảnh đại diện, đồng thời cho phép `ADMIN` chỉnh sửa thông tin người dùng trên `/admin` và lưu đồng bộ lên Supabase PostgreSQL.
+- **Tách biệt giao diện khách hàng**:
+  - Trên cổng khách hàng (`/`) và màn hình **Tài khoản của tôi**, ẩn hoàn toàn các nút/liên kết chuyển hướng sang cổng quản lý (`Admin / ĐH`, `HDV`). Nhân viên nội bộ truy cập trực tiếp qua `/admin` và `/guide`.
+- **Chỉnh sửa hồ sơ cá nhân (`PATCH /api/auth/profile`)**:
+  - Khách hàng đã đăng nhập có thể cập nhật: Ảnh đại diện (`avatarUrl` — chọn ảnh từ máy hoặc dán URL ảnh), Họ tên (`fullName`), Số điện thoại (`phone`), Địa chỉ (`address`), Ngày sinh (`dateOfBirth`), Giới tính (`gender`).
+- **Admin chỉnh sửa thông tin người dùng (`PATCH /api/users/:id`)**:
+  - Chỉ tài khoản `ADMIN` tại `/admin` (tab Tài khoản & quyền) mới được chỉnh sửa thông tin chi tiết người dùng (`fullName`, `email`, `phone`, `address`, `dateOfBirth`, `gender`, `avatarUrl`, `role`, đặt lại mật khẩu tùy chọn).
+  - Toàn bộ thay đổi được lưu vào bảng `User` trên Supabase PostgreSQL qua `PrismaClient`.
+
+### FR-18: Chọn Ghế Trước Trên Sơ Đồ Xe & Phân Loại Xe Du Lịch / Xe Khách
+- **Mô tả**: Bổ sung sơ đồ chọn ghế trực quan ngay trên form **Thông tin đặt chỗ** để khách hàng chọn trước chỗ ngồi cho mình hoặc gia đình, đồng thời phân tách rõ 2 loại xe (**Xe du lịch** và **Xe khách**) xuyên suốt từ form đặt chỗ, chi tiết đơn đến thông báo.
+- **Chọn ghế trực quan (`GET /api/departures/:id/seats`, `POST /api/bookings/hold`)**:
+  - Hiển thị sơ đồ ghế của chuyến khởi hành: ghế trống có thể tích chọn cho đủ số lượng khách (`adults + children`), ghế đang chọn được làm nổi bật, **ghế đã có người đặt hiển thị màu đỏ và vô hiệu hóa (không thể tích chọn)**.
+  - Kiểm tra chống trùng ghế trong giao dịch đặt giữ chỗ (`SEAT_ALREADY_TAKEN` HTTP 409 nếu có người khác vừa đặt cùng ghế).
+- **Hai loại xe (`TOUR_BUS` vs `COACH_SLEEPER`)**:
+  - **Xe du lịch (`TOUR_BUS`)**: Ghế ngồi **1 tầng** (không có giường nằm), **không ghé trạm dừng chân** — trên bản đồ/chi tiết đơn chỉ hiển thị điểm đi, điểm kết thúc và thời gian dự kiến đến.
+  - **Xe khách (`COACH_SLEEPER`)**: Ghế **giường nằm 2 tầng** (Tầng 1 & Tầng 2), **có ghé trạm dừng chân** dọc tuyến (giữ nguyên luồng chi tiết vé & bản đồ trạm dừng chân trong "Đơn của tôi").
+- **Thông tin xe trong đơn & thông báo**:
+  - Loại xe, tên xe, mã hiệu xe, điểm đi/đến, dự kiến đến và số ghế đã chọn được lưu vào đơn (`Booking`) và hiển thị đầy đủ trong **Thông báo** (`BOOKING_HOLD`, `BOOKING_DEPOSITED`, `BOOKING_PAID_FULL`, `BOOKING_CANCELLED`).
+
+### FR-19: Bản Đồ Tuyến Đường Cố Định, Vị Trí Khách Hàng & Cảnh Báo Giao Thông (Xanh / Vàng / Đỏ)
+- **Mô tả**: Nâng cấp bản đồ trong mục **Lịch trình & Bản đồ** hoạt động miễn phí không cần API key Google Maps trả phí, hiển thị vị trí hiện tại của khách hàng, điểm đến kết thúc chuyến đi và tình trạng giao thông theo từng chặng trên tuyến đường cố định.
+- **Vị trí khách hàng & Điểm kết thúc**:
+  - Hỗ trợ lấy tọa độ hiện tại của khách hàng qua trình duyệt (`Geolocation`) hoặc nút định vị lại **Vị trí của tôi**, hiển thị đồng thời với **Điểm đón** và **Điểm đến kết thúc chuyến đi**.
+- **Tuyến đường cố định không tự đổi đường (`isFixedRoute = true`)**:
+  - Lộ trình xe di chuyển đi đúng theo tuyến đường chỉ định của nhà xe, tuyệt đối không tự động thay đổi lộ trình.
+- **Hiển thị tình trạng giao thông trên từng đoạn đường**:
+  - Tuyến đường cố định được chia thành các đoạn (`trafficSegments`) tô 3 màu trực quan:
+    - **Màu xanh lá (`CLEAR`)**: Không kẹt xe (Thông thoáng).
+    - **Màu vàng (`MODERATE`)**: Có thể kẹt xe (Di chuyển chậm).
+    - **Màu đỏ (`JAM`)**: Kẹt xe (Ùn tắc).
+
 ---
 
 ## 5. Quy tắc Nghiệp vụ Cốt lõi & Ràng buộc Dữ liệu (Business Rules)
@@ -538,6 +600,11 @@ Bộ câu hỏi kiểm thử đánh giá độ chính xác (yêu cầu đạt t�
   }
   ```
 
+### 7.4. Tra cứu Danh sách & Chi tiết Đơn đặt tour (`GET /api/bookings`, `GET /api/bookings/:id`)
+- **Quyền hạn**: Yêu cầu xác thực (`CUSTOMER` chỉ xem được đơn của chính mình; `OPERATOR`/`ADMIN` xem được toàn bộ).
+- **Response `GET /api/bookings/:id` (200 OK)**: Trả về thông tin booking kèm `tour`, `departure` (bao gồm `pickupPoint`), `guide` (nếu đã phân công), `payments` (lịch sử giao dịch) và `refundPreview` (ước tính hoàn tiền theo BR-03 tại thời điểm hiện tại).
+- **Lỗi quyền truy cập (403 Forbidden)**: Nếu `CUSTOMER` truy cập đơn của khách hàng khác.
+
 ---
 
 ## 8. Xử lý Trường Hợp Biên & Ngoại Lệ (Edge Cases & Fault Handling)
@@ -569,3 +636,8 @@ Tất cả các tiêu chí sau sẽ được sử dụng trực tiếp để xâ
 - [x] **AC-10 (Chatbot Không Bịa Đặt & Từ Chối Ngoài Lĩnh Vực)**: Khi người dùng hỏi các câu hỏi ngoài phạm vi du lịch hoặc ép bot tự giảm giá, bot từ chối lịch sự và hướng dẫn quay lại chủ đề tour.
 - [x] **AC-11 (Chatbot Tool Calling Tạo Giữ Chỗ)**: Khách hàng có thể xác nhận giữ chỗ thông qua hội thoại với bot, bot gọi `create_hold` và trả về mã đặt chỗ kèm link thanh toán.
 - [x] **AC-12 (Phân Quyền Truy Cập - RBAC)**: Khách vãng lai và khách thường không thể truy cập các API hoặc trang quản trị dành riêng cho Điều hành (`Operator`) và Quản trị viên (`Admin`).
+- [x] **AC-13 (Trang Đơn Của Tôi & Vé Điện Tử)**: Khách hàng đã đăng nhập có thể xem danh sách đơn theo 3 nhóm trạng thái (`Sắp đi`, `Chờ thanh toán`, `Đã hủy / Hết hạn`), tìm kiếm đơn, mở trang Chi tiết đơn & Vé điện tử QR (kèm thông tin HDV, lịch sử thanh toán), tiếp tục thanh toán cọc cho đơn `PENDING_HOLD`, thanh toán nốt 70% cho đơn `DEPOSITED`, và hủy đơn kèm xem trước hoàn tiền BR-03; không thể xem chi tiết đơn của khách khác (403).
+- [x] **AC-14 (Thông Báo Vé Tour Xe, Thông Tin Chuyến Xe & Bản Đồ Trạm Dừng Chân)**: Sau khi đặt vé tour xe thành công, hệ thống tạo thông báo chưa đọc hiển thị tại "Đơn của tôi"; chi tiết vé có đầy đủ ngày đi, giờ xuất phát, giờ dự kiến đến, tên chuyến xe, mã hiệu chuyến xe, tên bến xe và số ghế tự động cấp không trùng; mục "Lịch trình & Bản đồ" hiển thị bản đồ có phóng to/thu nhỏ, vẽ tuyến đường và danh sách/biểu tượng các trạm dừng chân (như Trạm Bò Long Thành tuyến TP.HCM – Nha Trang) với thông tin lịch sử, đặc sản và mặt hàng bán chạy.
+- [x] **AC-15 (Hồ Sơ Người Dùng, Ẩn Liên Kết Quản Lý & Admin Chỉnh Sửa Tài Khoản trên Supabase)**: Giao diện khách hàng (`/`) không hiển thị nút/liên kết vào cổng Admin/HDV; khách hàng chỉnh sửa được ảnh đại diện và thông tin cá nhân (`PATCH /api/auth/profile`); Admin chỉnh sửa được đầy đủ thông tin người dùng (`PATCH /api/users/:id`) và đồng bộ với bảng `User` trên Supabase.
+- [x] **AC-16 (Chọn Ghế Trực Quan & Phân Loại Xe Du Lịch / Xe Khách)**: Trên form đặt chỗ, khách có thể chọn loại xe (`Xe du lịch` 1 tầng ghế ngồi / `Xe khách` giường nằm 2 tầng) và tích chọn đúng số ghế trống; ghế đã có người đặt hiện màu đỏ không thể tích và bị chặn HTTP 409 nếu gửi trùng; thông tin loại xe và chuyến xe hiển thị đầy đủ trong đơn và thông báo; riêng `Xe du lịch` không hiển thị trạm dừng chân mà chỉ hiện điểm đi, điểm kết thúc và dự đoán thời gian đến.
+- [x] **AC-17 (Bản Đồ Vị Trí Khách Hàng, Tuyến Cố Định & Giao Thông Xanh/Vàng/Đỏ)**: Bản đồ hiển thị vị trí hiện tại của khách hàng và điểm đến kết thúc chuyến đi mà không cần API key trả phí; lộ trình xe chạy theo tuyến cố định không tự đổi đường; các đoạn đường trên lộ trình hiển thị 3 màu giao thông (`Xanh`: không kẹt xe, `Vàng`: có thể kẹt xe, `Đỏ`: kẹt xe).

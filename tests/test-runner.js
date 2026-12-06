@@ -174,10 +174,133 @@ async function runAllTests() {
   const botPassRate = (botPass / botScenarios.length) * 100;
   console.log(`\n=> TỶ LỆ CHÍNH XÁC CHATBOT: ${botPass}/${botScenarios.length} (${botPassRate}%) - Yêu cầu >= 80%: ${botPassRate >= 80 ? 'ĐẠT (PASS)' : 'KHÔNG ĐẠT'}`);
 
+  // 8. AC-14: Lưu & Truy xuất Thông báo Vé Tour (BookingModel Notifications)
+  console.log('\n8. TEST SUITE: AC-14 - Lưu & Đọc Thông Báo Đăng Ký Vé Tour');
+  const BookingModel = require('../src/models/booking.model.js');
+  const seedMod = require('../src/seed/seed.js');
+  seedMod.runSeed();
+  const sampleCust = { id: 'usr-customer-01', email: 'minhanh@email.com', role: 'CUSTOMER' };
+  const sampleAdmin = { id: 'usr-admin-01', email: 'admin@maytravel.vn', role: 'ADMIN' };
+  const uniqueCode = `TEST-NOTIF-${Date.now()}`;
+  const savedNotif = BookingModel.addNotification({
+    userId: sampleCust.id,
+    userEmail: sampleCust.email,
+    bookingId: 'bk-test-notif',
+    bookingCode: uniqueCode,
+    type: 'BOOKING_CANCELLED',
+    title: `Đã huỷ đơn ${uniqueCode}`,
+    message: 'Thông báo test lưu vào kho dữ liệu'
+  });
+  const custNotifs = BookingModel.getNotifications(sampleCust);
+  const adminNotifs = BookingModel.getNotifications(sampleAdmin);
+  assert(
+    Boolean(savedNotif?.id) &&
+    custNotifs.some(n => n.bookingCode === uniqueCode && !n.read) &&
+    adminNotifs.some(n => n.bookingCode === uniqueCode),
+    'Lưu thông báo mới và truy xuất cho cả Khách hàng & Admin/Điều hành'
+  );
+  const markedByAdmin = BookingModel.markNotificationsRead(sampleAdmin, uniqueCode);
+  const afterAdminRead = BookingModel.getNotifications(sampleCust).find(n => n.bookingCode === uniqueCode);
+  assert(markedByAdmin >= 1 && afterAdminRead?.read === true, 'Admin/Điều hành đánh dấu đã đọc thông báo thành công');
+
+  // 9. AC-15: Cập nhật hồ sơ người dùng & Admin chỉnh sửa user
+  console.log('\n9. TEST SUITE: AC-15 - Hồ Sơ Người Dùng & Admin Chỉnh Sửa User');
+  const UserModel = require('../src/models/user.model.js');
+  const updatedCust = UserModel.updateProfile('usr-customer-01', {
+    fullName: 'Nguyễn Minh Anh (Updated)',
+    phone: '0909888777',
+    address: 'Quận 1, TP.HCM',
+    dateOfBirth: '1999-05-20',
+    gender: 'Nữ',
+    avatarUrl: 'data:image/png;base64,iVBORw0KGgo='
+  });
+  assert(
+    updatedCust &&
+    updatedCust.fullName === 'Nguyễn Minh Anh (Updated)' &&
+    updatedCust.phone === '0909888777' &&
+    updatedCust.address === 'Quận 1, TP.HCM' &&
+    updatedCust.avatarUrl === 'data:image/png;base64,iVBORw0KGgo=' &&
+    updatedCust.passwordHash === undefined,
+    'UserModel.updateProfile cập nhật thông tin & ảnh đại diện (không lộ passwordHash)'
+  );
+  const updatedByAdmin = UserModel.updateByAdmin('usr-customer-01', {
+    fullName: 'Minh Anh VIP',
+    phone: '0911222333',
+    address: 'Đà Lạt',
+    role: 'CUSTOMER'
+  });
+  assert(
+    updatedByAdmin &&
+    updatedByAdmin.fullName === 'Minh Anh VIP' &&
+    updatedByAdmin.phone === '0911222333' &&
+    updatedByAdmin.address === 'Đà Lạt',
+    'UserModel.updateByAdmin cho phép Admin cập nhật thông tin người dùng'
+  );
+
+  // 10. AC-16: Sơ đồ chọn ghế & Phân loại Xe du lịch / Xe khách
+  console.log('\n10. TEST SUITE: AC-16 - Chọn Ghế & Phân Loại Xe Du Lịch / Xe Khách');
+  const sleeperMap = BookingModel.getDepartureSeatMap('dep-nt-2012', 'COACH_SLEEPER');
+  const tourBusMap = BookingModel.getDepartureSeatMap('dep-nt-2012', 'TOUR_BUS');
+  assert(
+    sleeperMap &&
+    sleeperMap.decks.length === 2 &&
+    sleeperMap.hasRestStops === true &&
+    sleeperMap.occupiedSeats.includes('A03') &&
+    sleeperMap.occupiedSeats.includes('A04'),
+    'Xe khách (COACH_SLEEPER) có 2 tầng giường nằm, có ghé trạm và nhận diện đúng ghế đã đặt A03, A04'
+  );
+  assert(
+    tourBusMap &&
+    tourBusMap.decks.length === 1 &&
+    tourBusMap.hasRestStops === false &&
+    tourBusMap.occupiedSeats.includes('A03'),
+    'Xe du lịch (TOUR_BUS) chỉ có 1 tầng ghế ngồi, không ghé trạm và chặn ghế đã đặt'
+  );
+
+  let seatConflictCaught = false;
+  try {
+    await BookingModel.createHoldBooking({
+      departureId: 'dep-nt-2012',
+      adultsCount: 2,
+      childrenCount: 0,
+      selectedSeats: ['A03', 'A05'],
+      vehicleType: 'TOUR_BUS',
+      contactName: 'Test Conflict',
+      contactPhone: '0901112223',
+      contactEmail: 'conflict@test.com'
+    });
+  } catch (err) {
+    seatConflictCaught = err.message === 'SEAT_ALREADY_TAKEN';
+  }
+  assert(seatConflictCaught, 'Chặn đặt trùng ghế đã có người đặt (SEAT_ALREADY_TAKEN)');
+
+  const customSeatBk = await BookingModel.createHoldBooking({
+    departureId: 'dep-nt-2012',
+    adultsCount: 2,
+    childrenCount: 0,
+    selectedSeats: ['A07', 'A08'],
+    vehicleType: 'TOUR_BUS',
+    userId: 'usr-customer-01',
+    contactName: 'Nguyễn Minh Anh',
+    contactPhone: '090 123 4567',
+    contactEmail: 'minhanh@email.com'
+  });
+  const latestNotif = BookingModel.getNotifications(sampleCust)[0];
+  assert(
+    customSeatBk.seatNumbers.join(',') === 'A07,A08' &&
+    customSeatBk.vehicleType === 'TOUR_BUS' &&
+    customSeatBk.vehicleInfo?.hasRestStops === false &&
+    latestNotif?.message.includes('Xe du lịch'),
+    'Đặt giữ chỗ lưu đúng ghế đã chọn, loại xe du lịch và thông tin xe trong thông báo'
+  );
+
+  seedMod.runSeed();
+
   console.log('\n===============================================================');
   console.log(` KẾT QUẢ KIỂM THỬ: ${passedTests}/${totalTests} TESTS VƯỢT QUA (PASS)`);
   console.log(` TỶ LỆ HOÀN THÀNH: ${((passedTests / totalTests) * 100).toFixed(1)}%`);
   console.log('===============================================================');
+  if (failedTests > 0) process.exit(1);
 }
 
 runAllTests().catch(err => {

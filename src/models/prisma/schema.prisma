@@ -44,12 +44,25 @@ enum PaymentStatus {
   FAILED
 }
 
+enum NotificationType {
+  BOOKING_HOLD
+  BOOKING_DEPOSITED
+  BOOKING_PAID_FULL
+  BOOKING_CANCELLED
+  BOOKING_INFO
+}
+
 model User {
   id            String    @id @default(uuid())
   email         String    @unique
   passwordHash  String
   fullName      String
   phone         String
+  avatarUrl     String?   @db.Text
+  address       String?
+  dateOfBirth   String?
+  gender        String?
+  guideId       String?
   role          Role      @default(CUSTOMER)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
@@ -58,6 +71,7 @@ model User {
   guideProfile  GuideProfile?
   blogPosts     BlogPost[]
   customTours   CustomTourRequest[]
+  notifications Notification[]
 }
 
 model Tour {
@@ -72,6 +86,7 @@ model Tour {
   featuredImage   String
   galleryImages   String[]      @default([])
   itinerary       Json          // Mảng lịch trình từng ngày
+  routeMap        Json?         // Tọa độ tuyến đường & các trạm dừng chân
   included        String[]      @default([])
   excluded        String[]      @default([])
   isActive        Boolean       @default(true)
@@ -83,22 +98,28 @@ model Tour {
 }
 
 model Departure {
-  id              String          @id @default(uuid())
-  tourId          String
-  tour            Tour            @relation(fields: [tourId], references: [id], onDelete: Cascade)
-  departureDate   DateTime
-  returnDate      DateTime
-  adultPrice      Int             // VND nguyên
-  childPrice      Int             // VND nguyên
-  maxSeats        Int
-  minSeats        Int             // Số khách tối thiểu để chạy
-  bookingDeadline DateTime        // Hạn chốt tour
-  status          DepartureStatus @default(OPEN)
-  createdAt       DateTime        @default(now())
-  updatedAt       DateTime        @updatedAt
+  id                   String          @id @default(uuid())
+  tourId               String
+  tour                 Tour            @relation(fields: [tourId], references: [id], onDelete: Cascade)
+  departureDate        DateTime
+  returnDate           DateTime
+  departureTime        String?         // VD: "06:30"
+  estimatedArrivalTime String?         // VD: "13:30 (20/12)"
+  vehicleName          String?         // Tên chuyến xe
+  vehicleCode          String?         // Mã hiệu / biển số xe
+  stationName          String?         // Bến xe đón
+  dropoffStation       String?         // Bến xe trả
+  adultPrice           Int             // VND nguyên
+  childPrice           Int             // VND nguyên
+  maxSeats             Int
+  minSeats             Int             // Số khách tối thiểu để chạy
+  bookingDeadline      DateTime        // Hạn chốt tour
+  status               DepartureStatus @default(OPEN)
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
 
-  bookings        Booking[]
-  assignments     GuideAssignment[]
+  bookings             Booking[]
+  assignments          GuideAssignment[]
 
   @@index([departureDate, status])
 }
@@ -112,6 +133,7 @@ model Booking {
   departure       Departure     @relation(fields: [departureId], references: [id], onDelete: Restrict)
   adultsCount     Int           @default(1)
   childrenCount   Int           @default(0)
+  seatNumbers     String[]      @default([])
   totalAmount     Int           // VND nguyên
   depositAmount   Int           // 30% tổng tiền
   remainingAmount Int           // 70% tổng tiền
@@ -125,9 +147,28 @@ model Booking {
   updatedAt       DateTime      @updatedAt
 
   payments        Payment[]
+  notifications   Notification[]
 
   @@index([departureId, status])
   @@index([holdExpiresAt, status])
+}
+
+model Notification {
+  id          String           @id @default(uuid())
+  userId      String?
+  user        User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userEmail   String?
+  bookingId   String?
+  booking     Booking?         @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  bookingCode String?
+  type        NotificationType @default(BOOKING_INFO)
+  title       String
+  message     String           @db.Text
+  read        Boolean          @default(false)
+  createdAt   DateTime         @default(now())
+
+  @@index([userId, read])
+  @@index([bookingCode])
 }
 
 model Payment {

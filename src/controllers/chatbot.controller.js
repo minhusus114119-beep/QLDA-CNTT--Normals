@@ -13,7 +13,7 @@ function extractTripEntities(message, prev = {}) {
   const lower = message.toLowerCase();
   const next = { ...prev };
 
-  const destinations = ['đà lạt', 'phú quốc', 'sapa', 'hà giang', 'đà nẵng', 'hội an', 'côn đảo', 'hạ long', 'ninh bình', 'quy nhơn', 'cần thơ', 'miền tây'];
+  const destinations = ['đà lạt', 'phú quốc', 'nha trang', 'sapa', 'hà giang', 'đà nẵng', 'hội an', 'côn đảo', 'hạ long', 'ninh bình', 'quy nhơn', 'cần thơ', 'miền tây'];
   for (const d of destinations) {
     if (lower.includes(d)) {
       next.destination = d.split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
