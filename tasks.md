@@ -131,3 +131,56 @@
 - [x] **Task 9.2**: Chạy bộ kiểm thử Tích hợp E2E toàn hệ thống MVC (`tests/integration/mvc-e2e.test.js`) -> PASS 100% (bao gồm AC-01 -> AC-12, RBAC 403, Concurrent Overbooking 409, HDV Conflict 409).
 - [x] **Task 9.3**: Hoàn thiện giao diện Responsive Mobile-First cho Khách hàng & HDV + Workspace Desktop cho Điều hành theo 31 màn hình Figma.
 - [x] **Task 9.4**: Đối chiếu bảng Tiêu chuẩn Nghiệm thu và hoàn thiện tài liệu dự án (`spec.md`, `plan.md`, `tasks.md`, `README.md`).
+
+### Giai đoạn 10: M10 - Hoàn Thiện Trang Đơn Của Tôi & Vé Điện Tử (My Orders & E-Ticket)
+
+- [x] **Task 10.1**: Bổ sung dữ liệu làm giàu đơn hàng (`guide`, `payments`, `refundPreview`, lazy hold expiration) trong `BookingModel` và kiểm tra quyền sở hữu tại `BookingController.detail`.
+  - *Files*: `src/models/booking.model.js`, `src/controllers/booking.controller.js`
+- [x] **Task 10.2**: Bổ sung dữ liệu mẫu đa trạng thái cho khách hàng mẫu trong `src/seed/seed.js` (không ảnh hưởng số chỗ chuyến `dep-pq-1812`).
+  - *File*: `src/seed/seed.js`
+- [x] **Task 10.3**: Hoàn thiện giao diện `Đơn của tôi` (`orders`) và màn hình `Chi tiết đơn & Vé điện tử` (`order_detail`) với tìm kiếm, đếm ngược `PENDING_HOLD`, thanh toán cọc/quyết toán 70% qua modal chọn cổng, và modal hủy đơn xem trước hoàn tiền BR-03.
+  - *File*: `public/app.js`
+- [x] **Task 10.4**: Bổ sung kiểm thử E2E & Unit cho AC-13 trong `tests/integration/mvc-e2e.test.js` và chạy toàn bộ bộ kiểm thử.
+  - *Files*: `tests/integration/mvc-e2e.test.js`, `tests/test-runner.js`
+
+### Giai đoạn 11: M11 - Vé Tour Xe, Thông Báo Đặt Vé & Bản Đồ Lịch Trình Trạm Dừng Chân
+
+- [x] **Task 11.1**: Bổ sung tour **TP.HCM – Nha Trang** (cùng Trạm dừng chân Bò Sữa Long Thành và các trạm dọc tuyến) cũng như thông tin chuyến xe, mã hiệu xe, bến xe, giờ xuất phát/dự kiến đến và tọa độ tuyến đường cho toàn bộ tour trong `src/seed/seed.js`.
+  - *File*: `src/seed/seed.js`
+- [x] **Task 11.2**: Triển khai cấp số ghế tự động không trùng, lưu & truy vấn thông báo đặt vé (`notifications`) và endpoint đánh dấu đã đọc `POST /api/notifications/read`.
+  - *Files*: `src/config/database.js`, `src/models/booking.model.js`, `src/controllers/booking.controller.js`, `src/controllers/payment.controller.js`, `src/server.js`
+- [x] **Task 11.3**: Nâng cấp giao diện `Đơn của tôi` với huy hiệu & danh sách thông báo đặt vé, tab `Chi tiết vé` đầy đủ thông tin chuyến xe/bến xe/ghế và tab kế bên `Lịch trình & Bản đồ` có phóng to/thu nhỏ, vẽ tuyến đường và bấm vào trạm dừng chân (như Trạm Bò Long Thành) xem lịch sử, đặc sản & mặt hàng bán chạy.
+  - *Files*: `public/index.html`, `public/app.js`
+- [x] **Task 11.4**: Bổ sung kiểm thử E2E & Unit cho AC-14 và chạy toàn bộ test suite.
+  - *Files*: `tests/integration/mvc-e2e.test.js`, `tests/test-runner.js`
+- [x] **Task 11.5**: Hoàn thiện lưu & hiển thị thông báo vé tour đăng ký của khách cho cả Khách hàng (`GET /api/notifications`, xem toàn bộ lịch sử, cập nhật badge khi giữ chỗ/huỷ) và Điều hành/Admin (`/admin` modal thông báo), đồng thời đồng bộ bảng `Notification` & các trường vé xe vào `src/models/prisma/schema.prisma`.
+  - *Files*: `src/models/prisma/schema.prisma`, `src/models/booking.model.js`, `src/controllers/booking.controller.js`, `src/server.js`, `public/app.js`, `public/admin.html`, `public/admin.js`, `tests/test-runner.js`, `tests/integration/mvc-e2e.test.js`
+
+### Giai đoạn 12: M12 - Hồ Sơ Người Dùng, Ẩn Cổng Quản Lý & Admin Quản Trị User trên Supabase
+
+- [x] **Task 12.1**: Bổ sung `avatarUrl`, `address`, `dateOfBirth`, `gender`, `guideId` vào model `User` trong `src/models/prisma/schema.prisma` và đồng bộ lên Supabase (`prisma db push`).
+  - *File*: `src/models/prisma/schema.prisma`
+- [x] **Task 12.2**: Xây dựng đồng bộ `User` với Supabase (`PrismaClient`) trong `src/models/user.model.js` và các endpoint `GET /api/auth/me`, `PATCH /api/auth/profile`, `PATCH /api/users/:id` trong `src/server.js`.
+  - *Files*: `src/models/user.model.js`, `src/server.js`
+- [x] **Task 12.3**: Ẩn các liên kết vào cổng Admin/HDV khỏi giao diện khách hàng (`public/index.html`, `public/app.js`) và hoàn thiện form chỉnh sửa ảnh đại diện + thông tin cá nhân ở **Tài khoản của tôi** (`public/app.js`) cùng modal **Chỉnh sửa người dùng** ở `/admin` (`public/admin.js`).
+  - *Files*: `public/index.html`, `public/app.js`, `public/admin.js`
+- [x] **Task 12.4**: Bổ sung unit test & E2E test cho AC-15 và chạy toàn bộ bộ kiểm thử.
+  - *Files*: `tests/test-runner.js`, `tests/integration/mvc-e2e.test.js`
+
+### Giai đoạn 13: M13 - Chọn Ghế Trước Khi Đặt Tour & Phân Loại Xe Du Lịch / Xe Khách
+
+- [x] **Task 13.1**: Mở rộng `BookingModel` hỗ trợ `generateSeatPool(maxSeats, vehicleType)`, `getDepartureSeatMap`, kiểm tra trùng ghế `SEAT_ALREADY_TAKEN`, lưu `vehicleType` / `vehicleInfo` và chèn thông tin xe vào thông báo.
+  - *Files*: `src/models/booking.model.js`, `src/controllers/booking.controller.js`, `src/controllers/payment.controller.js`, `src/server.js`, `src/seed/seed.js`
+- [x] **Task 13.2**: Bổ sung giao diện chọn loại xe (`Xe du lịch` vs `Xe khách`) và sơ đồ chọn ghế (ghế đã đặt màu đỏ không thể tích) vào form `Thông tin đặt chỗ`, đồng thời hiển thị đúng chế độ chạy thẳng không trạm (`Xe du lịch`) vs có trạm (`Xe khách`) tại `Đơn của tôi`.
+  - *File*: `public/app.js`
+- [x] **Task 13.3**: Bổ sung kiểm thử Unit & E2E cho AC-16 và chạy toàn bộ test suite.
+  - *Files*: `tests/test-runner.js`, `tests/integration/mvc-e2e.test.js`
+
+### Giai đoạn 14: M14 - Bản Đồ Vị Trí Khách Hàng, Tuyến Cố Định & Giao Thông Xanh/Vàng/Đỏ
+
+- [x] **Task 14.1**: Bổ sung `isFixedRoute: true`, tọa độ tuyến thực tế và `trafficSegments` (`CLEAR`/`MODERATE`/`JAM`) cho toàn bộ tour trong `src/seed/seed.js` và backfill không làm mất đơn hiện tại trong `src/server.js`.
+  - *Files*: `src/seed/seed.js`, `src/server.js`
+- [x] **Task 14.2**: Nâng cấp bản đồ `order_detail` trong `public/app.js`: dùng OpenStreetMap + `invalidateSize()`, hiển thị marker vị trí khách (`Geolocation`), điểm đến kết thúc, tuyến đường cố định không tự đổi đường và tô 3 màu giao thông (`Xanh` / `Vàng` / `Đỏ`).
+  - *File*: `public/app.js`
+- [x] **Task 14.3**: Bổ sung kiểm thử E2E cho AC-17 và chạy toàn bộ test suite.
+  - *File*: `tests/integration/mvc-e2e.test.js`

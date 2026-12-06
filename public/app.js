@@ -5,13 +5,16 @@
 
 const state = {
   appMode: 'customer', // 'customer' | 'mayai' | 'operator' | 'guide'
-  customerScreen: 'home', // 'home' | 'catalog' | 'filter' | 'detail' | 'booking_info' | 'payment' | 'success' | 'orders' | 'custom' | 'blog' | 'blog_detail' | 'account' | 'register'
+  customerScreen: 'home', // 'home' | 'catalog' | 'filter' | 'detail' | 'booking_info' | 'payment' | 'success' | 'orders' | 'order_detail' | 'custom' | 'blog' | 'blog_detail' | 'account' | 'register'
   tours: [],
   selectedTour: null,
   selectedDeparture: null,
   bookingDraft: {
     adults: 2,
     children: 0,
+    vehicleType: 'COACH_SLEEPER',
+    selectedSeats: [],
+    seatMapData: null,
     contactName: 'Nguyễn Minh Anh',
     contactPhone: '090 123 4567',
     contactEmail: 'minhanh@email.com',
@@ -31,6 +34,22 @@ const state = {
     search: ''
   },
   ordersTab: 'upcoming', // 'upcoming' | 'pending' | 'past'
+  ordersList: [],
+  ordersSearch: '',
+  orderNotifications: [],
+  showAllNotifications: false,
+  selectedOrder: null,
+  orderDetailTab: 'ticket', // 'ticket' | 'map'
+  selectedRouteStopId: null,
+  orderMapInstance: null,
+  orderMapMarkers: {},
+  orderMapSvgZoom: 1,
+  customerLocation: null,
+  customerLocationStatus: '',
+  customerLocationMarker: null,
+  customerGuideLine: null,
+  orderTimerIntervals: [],
+  orderNotice: '',
   blogs: [],
   selectedBlog: null,
   blogCategory: 'Tất cả',
@@ -39,6 +58,9 @@ const state = {
   authToken: localStorage.getItem('may_customer_token') || null,
   loginNotice: '',
   pendingReturnScreen: null,
+  editingProfile: false,
+  profileAvatarDraft: null,
+  profileNotice: '',
   roleTokens: {},
   // Mây AI Full Flow State
   mayAI: {
@@ -136,21 +158,28 @@ function switchAppMode(mode) {
 // CUSTOMER APP NAVIGATION & SCREENS (Pages 9 - 20)
 // =========================================================================
 function navigateCustomer(screen, payload = null) {
-  // Bảo vệ các màn hình yêu cầu khách đã đăng nhập (Đơn của tôi)
-  if (screen === 'orders' && !state.authToken) {
+  // Bảo vệ các màn hình yêu cầu khách đã đăng nhập (Đơn của tôi & Chi tiết đơn)
+  if ((screen === 'orders' || screen === 'order_detail') && !state.authToken) {
     state.loginNotice = 'Vui lòng đăng nhập tài khoản khách hàng để xem đơn của bạn.';
     state.pendingReturnScreen = 'orders';
     screen = 'account';
   }
+  clearOrderTimers();
+  destroyOrderMap();
   state.customerScreen = screen;
   if (screen === 'detail' && payload) state.selectedTour = payload;
   if (screen === 'blog_detail' && payload) state.selectedBlog = payload;
+  if (screen === 'order_detail' && payload) {
+    state.selectedOrder = payload;
+    state.orderDetailTab = payload._initialTab || 'ticket';
+    state.selectedRouteStopId = null;
+  }
 
   // Highlight Bottom Nav
   const mapNav = {
     home: 'home', catalog: 'home', filter: 'home', detail: 'home', booking_info: 'home', payment: 'home', success: 'home', blog: 'home', blog_detail: 'home',
     custom: 'custom',
-    orders: 'orders',
+    orders: 'orders', order_detail: 'orders',
     account: 'account', register: 'account'
   };
   const activeKey = mapNav[screen] || 'home';
@@ -288,7 +317,7 @@ async function renderCustomerScreen() {
         <div>
           <label class="text-xs font-semibold text-slate-600 block mb-2">Điểm đến</label>
           <div class="flex flex-wrap gap-2">
-            ${['Tất cả', 'Phú Quốc', 'Đà Lạt', 'Đà Nẵng', 'Hạ Long', 'Quy Nhơn'].map(d => `
+            ${['Tất cả', 'Nha Trang', 'Phú Quốc', 'Đà Lạt', 'Đà Nẵng', 'Hạ Long', 'Quy Nhơn'].map(d => `
               <button onclick="state.filters.destination='${d}'; renderCustomerScreen()" class="may-chip ${state.filters.destination === d ? 'active' : ''}">${d}</button>
             `).join('')}
           </div>
@@ -410,11 +439,51 @@ async function renderCustomerScreen() {
     const tour = state.selectedTour;
     const dep = state.selectedDeparture;
     const total = (state.bookingDraft.adults * dep.adultPrice) + (state.bookingDraft.children * (dep.childPrice || Math.round(dep.adultPrice * 0.7)));
+    const totalGuests = state.bookingDraft.adults + state.bookingDraft.children;
+    const vType = state.bookingDraft.vehicleType || 'COACH_SLEEPER';
+
+    if (
+      !state.bookingDraft.seatMapData ||
+      state.bookingDraft.seatMapData.departureId !== dep.id ||
+      state.bookingDraft.seatMapData.vehicleType !== vType
+    ) {
+      try {
+        const seatRes = await fetch(`/api/departures/${dep.id}/seats?vehicle_type=${encodeURIComponent(vType)}`);
+        const seatJson = await seatRes.json();
+        if (seatRes.ok && seatJson.data) {
+          state.bookingDraft.seatMapData = seatJson.data;
+        }
+      } catch {}
+    }
+
+    const seatMap = state.bookingDraft.seatMapData || {
+      vehicleType: vType,
+      vehicleTypeLabel: vType === 'TOUR_BUS' ? 'Xe du lịch (Ghế ngồi 1 tầng · Không ghé trạm)' : 'Xe khách (Giường nằm 2 tầng · Có ghé trạm)',
+      vehicleName: dep.vehicleName || 'Xe Mây Travel',
+      vehicleCode: dep.vehicleCode || dep.code || '',
+      stationName: dep.stationName || dep.pickupPoint || 'Điểm đón',
+      dropoffStation: dep.dropoffStation || tour.destination,
+      departureTime: dep.departureTime || '08:00',
+      estimatedArrivalTime: dep.estimatedArrivalTime || '13:30',
+      hasRestStops: vType !== 'TOUR_BUS',
+      occupiedSeats: [],
+      decks: [
+        {
+          id: 'deck-1',
+          name: vType === 'TOUR_BUS' ? 'Khoang ghế ngồi (1 tầng)' : 'Tầng 1',
+          seats: Array.from({ length: dep.maxSeats || 16 }, (_, i) => `A${String(i + 1).padStart(2, '0')}`)
+        }
+      ]
+    };
+
+    const occupiedSet = new Set((seatMap.occupiedSeats || []).map(x => String(x).toUpperCase()));
+    state.bookingDraft.selectedSeats = (state.bookingDraft.selectedSeats || []).filter(seat => !occupiedSet.has(seat)).slice(0, totalGuests);
+    const selectedSet = new Set(state.bookingDraft.selectedSeats);
 
     root.innerHTML = `
       <h1 class="text-2xl font-extrabold text-slate-900 mb-1">Thông tin đặt chỗ</h1>
       <div class="text-xs font-semibold text-slate-500 mb-4 flex items-center gap-2">
-        <span class="text-[#0066E6]">01 Thông tin</span> — <span>02 Thanh toán</span>
+        <span class="text-[#0066E6]">01 Thông tin &amp; Chọn ghế</span> — <span>02 Thanh toán</span>
       </div>
 
       <div class="may-card p-3 flex items-center gap-3 mb-5">
@@ -422,7 +491,7 @@ async function renderCustomerScreen() {
         <div>
           <div class="font-bold text-sm text-slate-900">${tour.name}</div>
           <div class="text-xs text-slate-500">${fmtRange(dep.departureDate, dep.returnDate)} · ${tour.durationDays}N${tour.durationNights}Đ</div>
-          <div class="text-[11px] text-slate-400">Khởi hành từ ${tour.departureCity || 'TP.HCM'}</div>
+          <div class="text-[11px] text-slate-400">Khởi hành từ ${tour.departureCity || 'TP.HCM'} · Còn ${seatMap.availableSeats ?? dep.availableSeats} chỗ</div>
         </div>
       </div>
 
@@ -430,15 +499,15 @@ async function renderCustomerScreen() {
       <div class="space-y-3 mb-5">
         <div>
           <label class="text-xs font-semibold text-slate-600 block mb-1">Họ và tên *</label>
-          <input id="bk-name" type="text" value="${state.bookingDraft.contactName}" class="may-input">
+          <input id="bk-name" type="text" value="${escapeOrderHtml(state.bookingDraft.contactName)}" class="may-input">
         </div>
         <div>
           <label class="text-xs font-semibold text-slate-600 block mb-1">Số điện thoại *</label>
-          <input id="bk-phone" type="text" value="${state.bookingDraft.contactPhone}" class="may-input">
+          <input id="bk-phone" type="text" value="${escapeOrderHtml(state.bookingDraft.contactPhone)}" class="may-input">
         </div>
         <div>
           <label class="text-xs font-semibold text-slate-600 block mb-1">Email nhận xác nhận *</label>
-          <input id="bk-email" type="email" value="${state.bookingDraft.contactEmail}" class="may-input">
+          <input id="bk-email" type="email" value="${escapeOrderHtml(state.bookingDraft.contactEmail)}" class="may-input">
         </div>
       </div>
 
@@ -455,7 +524,7 @@ async function renderCustomerScreen() {
         </div>
       </div>
 
-      <div class="may-card p-3.5 mb-4 flex items-center justify-between">
+      <div class="may-card p-3.5 mb-5 flex items-center justify-between">
         <div>
           <div class="font-bold text-sm text-slate-900">Trẻ em (2–11 tuổi)</div>
           <div class="text-xs text-slate-500">${fmtVND(dep.childPrice || Math.round(dep.adultPrice * 0.7))}</div>
@@ -467,14 +536,101 @@ async function renderCustomerScreen() {
         </div>
       </div>
 
+      <!-- Chọn loại xe: Xe du lịch vs Xe khách -->
+      <h3 class="font-bold text-base text-slate-900 mb-2">Chọn loại xe di chuyển</h3>
+      <div class="grid grid-cols-2 gap-2.5 mb-3">
+        <button type="button" onclick="selectBookingVehicleType('TOUR_BUS')" class="p-3 rounded-2xl border text-left transition ${vType === 'TOUR_BUS' ? 'border-[#0066E6] bg-[#EAF2FE]/70 ring-1 ring-[#0066E6]' : 'border-slate-200 bg-white hover:border-slate-300'}">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-xs font-extrabold text-slate-900"><i class="fa-solid fa-van-shuttle text-[#0066E6] mr-1"></i>Xe du lịch</span>
+            ${vType === 'TOUR_BUS' ? '<i class="fa-solid fa-circle-check text-[#0066E6] text-xs"></i>' : ''}
+          </div>
+          <p class="text-[11px] text-slate-600 leading-snug">Ghế ngồi 1 tầng · Chạy thẳng không ghé trạm</p>
+        </button>
+        <button type="button" onclick="selectBookingVehicleType('COACH_SLEEPER')" class="p-3 rounded-2xl border text-left transition ${vType === 'COACH_SLEEPER' ? 'border-[#0066E6] bg-[#EAF2FE]/70 ring-1 ring-[#0066E6]' : 'border-slate-200 bg-white hover:border-slate-300'}">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-xs font-extrabold text-slate-900"><i class="fa-solid fa-bus text-[#0066E6] mr-1"></i>Xe khách</span>
+            ${vType === 'COACH_SLEEPER' ? '<i class="fa-solid fa-circle-check text-[#0066E6] text-xs"></i>' : ''}
+          </div>
+          <p class="text-[11px] text-slate-600 leading-snug">Giường nằm 2 tầng · Có ghé trạm dừng chân</p>
+        </button>
+      </div>
+
+      <!-- Thông tin chuyến xe theo loại xe -->
+      <div class="rounded-2xl p-3.5 bg-[#F4F8FF] border border-sky-100 text-xs space-y-1.5 mb-5">
+        <div class="font-bold text-[#0066E6] text-[11px] uppercase tracking-wider">${escapeOrderHtml(seatMap.vehicleTypeLabel)}</div>
+        <div class="flex justify-between gap-2"><span class="text-slate-500">Chuyến xe</span><strong class="text-slate-900 text-right">${escapeOrderHtml(seatMap.vehicleName)} (${escapeOrderHtml(seatMap.vehicleCode)})</strong></div>
+        <div class="flex justify-between gap-2"><span class="text-slate-500">Điểm đi</span><strong class="text-slate-900 text-right">${escapeOrderHtml(seatMap.stationName)}</strong></div>
+        <div class="flex justify-between gap-2"><span class="text-slate-500">Điểm kết thúc</span><strong class="text-slate-900 text-right">${escapeOrderHtml(seatMap.dropoffStation)}</strong></div>
+        <div class="flex justify-between gap-2"><span class="text-slate-500">Xuất phát · Dự đoán đến</span><strong class="text-emerald-700 text-right">${escapeOrderHtml(seatMap.departureTime)} → ${escapeOrderHtml(seatMap.estimatedArrivalTime)}</strong></div>
+      </div>
+
+      <!-- Sơ đồ chọn ghế cho bạn & gia đình -->
+      <div class="may-card p-4 mb-5">
+        <div class="flex items-center justify-between mb-2">
+          <div>
+            <h3 class="font-bold text-base text-slate-900">Chọn chỗ ngồi / giường</h3>
+            <p class="text-[11px] text-slate-500">Tích chọn ${totalGuests} ghế cho bạn &amp; gia đình</p>
+          </div>
+          <span class="px-2.5 py-1 rounded-xl text-xs font-extrabold ${state.bookingDraft.selectedSeats.length === totalGuests ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
+            ${state.bookingDraft.selectedSeats.length} / ${totalGuests} ghế
+          </span>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3 text-[11px] text-slate-600 py-2 mb-3 border-y border-slate-100">
+          <span class="inline-flex items-center gap-1.5"><span class="w-4 h-4 rounded border border-slate-300 bg-white inline-block"></span>Còn trống</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-4 h-4 rounded bg-[#0066E6] inline-block"></span>Bạn chọn</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-4 h-4 rounded bg-rose-500 inline-block"></span>Đã có người đặt</span>
+        </div>
+
+        <div class="space-y-4">
+          ${(seatMap.decks || []).map((deck, dIdx) => `
+            <div class="bg-slate-50 rounded-2xl p-3 border border-slate-200/80">
+              <div class="flex items-center justify-between mb-2.5">
+                <span class="text-[11px] font-extrabold text-slate-700 uppercase tracking-wider">${escapeOrderHtml(deck.name)}</span>
+                ${dIdx === 0 ? '<span class="text-[10px] text-slate-400 font-semibold"><i class="fa-solid fa-steering-wheel mr-1"></i>Phía đầu xe</span>' : ''}
+              </div>
+              <div class="grid ${vType === 'TOUR_BUS' ? 'grid-cols-4' : 'grid-cols-3'} gap-2">
+                ${(deck.seats || []).map(seat => {
+                  const isOccupied = occupiedSet.has(seat);
+                  const isSelected = selectedSet.has(seat);
+                  const btnClass = isOccupied
+                    ? 'bg-rose-500 text-white border-rose-600 cursor-not-allowed opacity-90'
+                    : isSelected
+                      ? 'bg-[#0066E6] text-white border-[#0052BD] shadow-sm ring-2 ring-sky-200'
+                      : 'bg-white text-slate-800 border-slate-200 hover:border-[#0066E6]';
+                  const icon = vType === 'COACH_SLEEPER' ? 'fa-bed' : 'fa-chair';
+                  return `
+                    <button
+                      type="button"
+                      ${isOccupied ? 'disabled title="Ghế đã có người đặt"' : `onclick="toggleBookingSeat('${seat}')"`}
+                      class="py-2 px-1.5 rounded-xl border text-xs font-bold flex flex-col items-center justify-center gap-0.5 transition ${btnClass}"
+                    >
+                      <i class="fa-solid ${icon} text-[11px]"></i>
+                      <span class="font-mono text-[11px]">${seat}</span>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          `).join('')}
+        </div>
+
+        ${state.bookingDraft.selectedSeats.length > 0 ? `
+          <div class="mt-3 pt-2.5 border-t border-slate-100 text-xs flex items-center justify-between">
+            <span class="text-slate-500">Ghế đã chọn:</span>
+            <strong class="font-mono text-[#0066E6]">${state.bookingDraft.selectedSeats.join(', ')}</strong>
+          </div>
+        ` : ''}
+      </div>
+
       <div class="mb-5">
         <label class="text-xs font-semibold text-slate-600 block mb-1">Ghi chú cho chuyến đi</label>
-        <input id="bk-notes" type="text" value="${state.bookingDraft.notes}" placeholder="Ví dụ: Ăn chay, phòng giường đôi…" class="may-input">
+        <input id="bk-notes" type="text" value="${escapeOrderHtml(state.bookingDraft.notes)}" placeholder="Ví dụ: Ăn chay, ngồi gần gia đình…" class="may-input">
       </div>
 
       <div class="may-card p-4 bg-white">
         <div class="flex items-center justify-between mb-3">
-          <span class="text-sm font-semibold text-slate-700">Tổng cộng · ${state.bookingDraft.adults + state.bookingDraft.children} khách</span>
+          <span class="text-sm font-semibold text-slate-700">Tổng cộng · ${totalGuests} khách</span>
           <span class="text-xl font-extrabold text-[#0066E6]">${fmtVND(total)}</span>
         </div>
         <button onclick="submitCustomerHoldBooking()" class="may-btn-dark w-full py-3.5 text-sm">Tiếp tục thanh toán</button>
@@ -565,6 +721,8 @@ async function renderCustomerScreen() {
           </div>
           <div class="font-bold text-sm text-slate-900">${tour.name}</div>
           <div class="flex justify-between text-slate-600"><span>Ngày đi – về</span><strong>${fmtRange(dep.departureDate, dep.returnDate)}</strong></div>
+          ${h.vehicle_type_label ? `<div class="flex justify-between text-slate-600 gap-2"><span>Loại xe</span><strong class="text-right">${escapeOrderHtml(h.vehicle_type_label)}</strong></div>` : ''}
+          ${(h.seat_numbers && h.seat_numbers.length) ? `<div class="flex justify-between text-slate-600"><span>Số ghế đã đặt</span><strong class="font-mono text-[#0066E6]">${h.seat_numbers.join(', ')}</strong></div>` : ''}
           <div class="flex justify-between text-slate-600"><span>Số khách</span><strong>${state.bookingDraft.adults} người lớn · ${state.bookingDraft.children} trẻ em</strong></div>
           <div class="flex justify-between text-slate-600"><span>Tổng tiền</span><strong>${fmtVND(h.pricing.total_amount)}</strong></div>
           <div class="flex justify-between text-slate-600"><span>Đã thanh toán</span><strong class="text-[#0066E6]">${fmtVND(h.pricing.deposit_required)}</strong></div>
@@ -584,6 +742,7 @@ async function renderCustomerScreen() {
   }
 
   else if (s === 'orders') {
+    clearOrderTimers();
     const res = await apiFetch('/api/bookings');
     if (res.status === 401) {
       logoutCustomer();
@@ -593,52 +752,511 @@ async function renderCustomerScreen() {
     }
     const data = await res.json();
     const all = data.data || [];
-    const upcoming = all.filter(b => b.status === 'DEPOSITED' || b.status === 'PAID_FULL');
-    const pending = all.filter(b => b.status === 'PENDING_HOLD');
-    const past = all.filter(b => b.status === 'CANCELLED' || b.status === 'HOLD_EXPIRED');
+    state.ordersList = all;
+    state.orderNotifications = data.notifications || [];
+    updateOrdersBadge(state.orderNotifications);
+
+    const unreadCount = state.orderNotifications.filter(n => !n.read).length;
+    const query = (state.ordersSearch || '').trim().toLowerCase();
+    const filteredAll = !query
+      ? all
+      : all.filter(b =>
+          (b.bookingCode || '').toLowerCase().includes(query) ||
+          (b.tour?.name || '').toLowerCase().includes(query) ||
+          (b.tour?.destination || '').toLowerCase().includes(query) ||
+          (b.departure?.vehicleName || '').toLowerCase().includes(query)
+        );
+
+    const upcoming = filteredAll.filter(b => b.status === 'DEPOSITED' || b.status === 'PAID_FULL');
+    const pending = filteredAll.filter(b => b.status === 'PENDING_HOLD');
+    const past = filteredAll.filter(b => ['CANCELLED', 'HOLD_EXPIRED', 'REFUNDED'].includes(b.status));
 
     const shown = state.ordersTab === 'upcoming' ? upcoming : state.ordersTab === 'pending' ? pending : past;
 
     root.innerHTML = `
-      <h1 class="text-2xl font-extrabold text-slate-900 mb-1">Đơn của tôi</h1>
-      <p class="text-sm text-slate-500 mb-4">Mỗi hành trình, một câu chuyện đáng nhớ.</p>
-
-      <div class="flex items-center gap-4 text-xs font-semibold mb-4">
-        <button onclick="state.ordersTab='upcoming'; renderCustomerScreen()" class="${state.ordersTab === 'upcoming' ? 'text-[#0066E6] font-bold' : 'text-slate-500'}">Sắp đi (${upcoming.length})</button>
-        <button onclick="state.ordersTab='pending'; renderCustomerScreen()" class="${state.ordersTab === 'pending' ? 'text-[#0066E6] font-bold' : 'text-slate-500'}">Chờ thanh toán (${pending.length})</button>
-        <button onclick="state.ordersTab='past'; renderCustomerScreen()" class="${state.ordersTab === 'past' ? 'text-[#0066E6] font-bold' : 'text-slate-500'}">Đã huỷ / Hết hạn (${past.length})</button>
+      <div class="flex items-start justify-between gap-2 mb-1">
+        <div>
+          <h1 class="text-2xl font-extrabold text-slate-900">Đơn của tôi</h1>
+          <p class="text-sm text-slate-500">Thông báo vé tour xe, chi tiết chuyến đi &amp; bản đồ.</p>
+        </div>
+        <button onclick="navigateCustomer('catalog')" class="text-xs font-bold text-[#0066E6] bg-[#EAF2FE] px-3 py-1.5 rounded-xl whitespace-nowrap mt-1">+ Đặt vé</button>
       </div>
 
-      <div class="space-y-4 mb-5">
-        ${shown.length > 0 ? shown.map(b => `
-          <div class="may-card overflow-hidden">
-            ${b.tour?.featuredImage ? `<img src="${b.tour.featuredImage}" class="w-full h-36 object-cover">` : ''}
-            <div class="p-4">
-              <div class="text-[11px] font-bold uppercase tracking-wider mb-1 ${b.status === 'DEPOSITED' || b.status === 'PAID_FULL' ? 'text-emerald-700' : 'text-amber-600'}">
-                ${b.status === 'DEPOSITED' ? 'ĐÃ XÁC NHẬN' : b.status === 'PAID_FULL' ? 'ĐÃ THANH TOÁN ĐỦ' : b.status}
-              </div>
-              <h3 class="font-bold text-base text-slate-900 mb-1">${b.tour?.name || 'Tour du lịch'}</h3>
-              <div class="text-xs text-slate-500 mb-2">${b.bookingCode} · ${b.departure ? fmtRange(b.departure.departureDate, b.departure.returnDate) : ''} · ${b.adultsCount + b.childrenCount} khách</div>
-              <div class="text-sm font-bold text-[#0066E6] mb-1">Đã cọc ${fmtVND(b.depositAmount)} / ${fmtVND(b.totalAmount)}</div>
-              <div class="text-xs text-slate-500 mb-3">Thanh toán còn lại trước ${b.departure ? fmtDate(b.departure.bookingDeadline) : ''}</div>
-              <div class="flex gap-2">
-                <button onclick="alert('Mã đặt chỗ: ${b.bookingCode}\\nKhách: ${b.contactName} (${b.contactPhone})\\nTrạng thái: ${b.status}')" class="flex-1 py-2.5 rounded-xl bg-slate-200/80 text-slate-800 text-xs font-semibold">Xem chi tiết &amp; vé điện tử</button>
-                ${b.status === 'DEPOSITED' ? `<button onclick="payRemainingBalance('${b.bookingCode}', ${b.remainingAmount})" class="px-3 py-2.5 rounded-xl bg-[#0066E6] text-white text-xs font-semibold">Thanh toán nốt</button>` : ''}
-                ${(b.status === 'DEPOSITED' || b.status === 'PENDING_HOLD') ? `<button onclick="cancelCustomerBooking('${b.id}')" class="px-3 py-2.5 rounded-xl bg-rose-50 text-rose-600 text-xs font-semibold">Huỷ</button>` : ''}
-              </div>
+      ${state.orderNotice ? `
+        <div class="my-3 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium flex items-center justify-between gap-2">
+          <span><i class="fa-solid fa-circle-check mr-1.5"></i>${escapeOrderHtml(state.orderNotice)}</span>
+          <button onclick="state.orderNotice=''; renderCustomerScreen()" class="text-emerald-700 font-bold">✕</button>
+        </div>
+      ` : '<div class="mb-3"></div>'}
+
+      ${state.orderNotifications.length > 0 ? `
+        <div class="may-card p-3.5 mb-4 border-sky-200 bg-gradient-to-br from-[#F4F8FF] to-white">
+          <div class="flex items-center justify-between mb-2">
+            <div class="flex items-center gap-2">
+              <span class="w-6 h-6 rounded-lg bg-[#0066E6] text-white flex items-center justify-center text-xs"><i class="fa-solid fa-bell"></i></span>
+              <span class="text-xs font-extrabold text-slate-900">Thông báo vé tour đã lưu (${state.orderNotifications.length})</span>
+              ${unreadCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-bold">${unreadCount} mới</span>` : ''}
             </div>
+            ${unreadCount > 0 ? `<button onclick="markAllOrderNotificationsRead()" class="text-[11px] font-bold text-[#0066E6] hover:underline">Đánh dấu đã đọc</button>` : ''}
           </div>
-        `).join('') : '<div class="may-card p-6 text-center text-sm text-slate-500">Chưa có đơn hàng nào trong mục này.</div>'}
+          <div class="space-y-2">
+            ${(state.showAllNotifications ? state.orderNotifications : state.orderNotifications.slice(0, 3)).map(n => `
+              <div class="rounded-xl p-2.5 border text-xs ${n.read ? 'bg-white border-slate-100' : 'bg-[#EAF2FE]/70 border-sky-200'}">
+                <div class="flex items-start justify-between gap-2 mb-1">
+                  <div class="font-bold text-slate-900 flex items-center gap-1.5">
+                    ${!n.read ? '<span class="w-2 h-2 rounded-full bg-[#0066E6] inline-block flex-shrink-0"></span>' : ''}
+                    <span>${escapeOrderHtml(n.title)}</span>
+                  </div>
+                  <span class="text-[10px] text-slate-400 whitespace-nowrap">${fmtDate(n.createdAt)}</span>
+                </div>
+                <p class="text-[11px] text-slate-600 leading-relaxed mb-2">${escapeOrderHtml(n.message)}</p>
+                <div class="flex gap-2">
+                  <button onclick="openOrderDetail('${n.bookingId}', 'ticket', '${escapeOrderHtml(n.bookingCode)}')" class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-800 text-[11px] font-semibold hover:border-sky-400">Xem chi tiết vé</button>
+                  <button onclick="openOrderDetail('${n.bookingId}', 'map', '${escapeOrderHtml(n.bookingCode)}')" class="px-2.5 py-1 rounded-lg bg-[#0066E6] text-white text-[11px] font-semibold">Lịch trình &amp; Bản đồ</button>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+          ${state.orderNotifications.length > 3 ? `
+            <button onclick="state.showAllNotifications=!state.showAllNotifications; renderCustomerScreen()" class="w-full mt-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition">
+              ${state.showAllNotifications ? 'Thu gọn thông báo' : `Xem tất cả ${state.orderNotifications.length} thông báo đã lưu`}
+            </button>
+          ` : ''}
+        </div>
+      ` : `
+        <div class="may-card p-3 mb-4 bg-slate-50 border-slate-200 flex items-center gap-2.5 text-xs text-slate-500">
+          <i class="fa-regular fa-bell text-slate-400"></i>
+          <span>Các thông báo giữ chỗ, đặt cọc và xuất vé tour sẽ được lưu tự động tại đây.</span>
+        </div>
+      `}
+
+      <div class="relative mb-3.5">
+        <i class="fa-solid fa-magnifying-glass text-xs text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+        <input id="orders-search-input" type="text" value="${escapeOrderHtml(state.ordersSearch)}" oninput="handleOrdersSearch(this.value)" placeholder="Tìm theo mã đơn (VD: MY261209), tên tour hoặc chuyến xe…" class="may-input pl-9 pr-8 py-2.5 text-xs">
+        ${state.ordersSearch ? `<button onclick="state.ordersSearch=''; renderCustomerScreen()" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 text-xs">✕</button>` : ''}
+      </div>
+
+      <div class="flex items-center gap-2 text-xs font-semibold mb-4 overflow-x-auto no-scrollbar pb-0.5">
+        <button onclick="state.ordersTab='upcoming'; renderCustomerScreen()" class="px-3 py-1.5 rounded-xl whitespace-nowrap transition ${state.ordersTab === 'upcoming' ? 'bg-[#EAF2FE] text-[#0066E6] font-bold' : 'bg-white border border-slate-200 text-slate-500'}">Sắp đi (${upcoming.length})</button>
+        <button onclick="state.ordersTab='pending'; renderCustomerScreen()" class="px-3 py-1.5 rounded-xl whitespace-nowrap transition ${state.ordersTab === 'pending' ? 'bg-amber-50 text-amber-700 font-bold border border-amber-200' : 'bg-white border border-slate-200 text-slate-500'}">Chờ thanh toán (${pending.length})</button>
+        <button onclick="state.ordersTab='past'; renderCustomerScreen()" class="px-3 py-1.5 rounded-xl whitespace-nowrap transition ${state.ordersTab === 'past' ? 'bg-slate-200 text-slate-800 font-bold' : 'bg-white border border-slate-200 text-slate-500'}">Đã huỷ / Hết hạn (${past.length})</button>
+      </div>
+
+      <div class="space-y-4 mb-5" id="orders-list-container">
+        ${shown.length > 0 ? shown.map(b => renderOrderCardHTML(b)).join('') : `
+          <div class="may-card p-6 text-center">
+            <div class="w-11 h-11 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-2.5 text-lg">
+              <i class="fa-solid fa-suitcase-rolling"></i>
+            </div>
+            <div class="text-sm font-bold text-slate-800 mb-1">${query ? 'Không tìm thấy đơn phù hợp' : 'Chưa có đơn hàng nào trong mục này'}</div>
+            <p class="text-xs text-slate-500 mb-3">${query ? 'Thử xoá từ khoá hoặc kiểm tra ở nhóm trạng thái khác.' : 'Khám phá các hành trình đang mở bán để lên kế hoạch chuyến đi mới nhé.'}</p>
+            ${query
+              ? `<button onclick="state.ordersSearch=''; renderCustomerScreen()" class="px-4 py-2 rounded-xl bg-slate-200 text-slate-800 text-xs font-semibold">Xoá tìm kiếm</button>`
+              : `<button onclick="navigateCustomer('catalog')" class="px-4 py-2 rounded-xl bg-[#0066E6] text-white text-xs font-semibold">Khám phá tour ngay</button>`
+            }
+          </div>
+        `}
       </div>
 
       <div class="rounded-2xl p-4 mb-4" style="background: #EAF2FE;">
         <h4 class="font-bold text-sm text-slate-900 mb-1">Chuyến đi đang đến gần!</h4>
-        <p class="text-xs text-slate-600 mb-2">Chuẩn bị giấy tờ tuỳ thân và kiểm tra điểm đón trước ngày khởi hành.</p>
+        <p class="text-xs text-slate-600 mb-2">Kiểm tra bến xe, số ghế và các trạm dừng chân dọc tuyến trong mục Lịch trình &amp; Bản đồ.</p>
         <button onclick="navigateCustomer('blog')" class="text-xs font-bold text-[#0066E6]">Xem hướng dẫn chuẩn bị →</button>
       </div>
 
       <button onclick="openFloatingMayAI()" class="w-full text-center text-xs font-bold text-[#0066E6] py-2">Cần hỗ trợ? Chat cùng Mây</button>
     `;
+
+    startOrderCountdowns(shown);
+  }
+
+  else if (s === 'order_detail') {
+    clearOrderTimers();
+    destroyOrderMap();
+    const targetId = state.selectedOrder?.id || state.selectedOrder?.bookingCode;
+    if (!targetId) {
+      navigateCustomer('orders');
+      return;
+    }
+
+    const res = await apiFetch(`/api/bookings/${targetId}`);
+    if (res.status === 401) {
+      logoutCustomer();
+      state.loginNotice = 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
+      navigateCustomer('account');
+      return;
+    }
+    const payload = await res.json();
+    if (res.status !== 200 || !payload.data) {
+      root.innerHTML = `
+        <button onclick="navigateCustomer('orders')" class="text-xs font-bold text-[#0066E6] mb-3 inline-flex items-center gap-1">← Đơn của tôi</button>
+        <div class="may-card p-6 text-center text-sm text-slate-600">${escapeOrderHtml(payload.message || 'Không thể tải chi tiết đơn hàng.')}</div>
+      `;
+      return;
+    }
+
+    const b = payload.data;
+    state.selectedOrder = b;
+    const meta = getOrderStatusMeta(b.status);
+    const totalGuests = (b.adultsCount || 0) + (b.childrenCount || 0);
+    const paidAmount = b.status === 'PAID_FULL' ? b.totalAmount : b.status === 'DEPOSITED' ? b.depositAmount : 0;
+    const paidPct = b.totalAmount > 0 ? Math.min(100, Math.round((paidAmount / b.totalAmount) * 100)) : 0;
+    const qrData = encodeURIComponent(`MAY_ETICKET|${b.bookingCode}|${b.status}|${totalGuests}PAX|SEAT:${(b.seatNumbers || []).join(',')}`);
+    const isTourBus = b.vehicleType === 'TOUR_BUS' || b.vehicleInfo?.hasRestStops === false || b.departure?.hasRestStops === false;
+    const routeMap = b.tour?.routeMap || getFallbackRouteMap(b);
+    const stops = isTourBus ? [] : (routeMap.stops || []);
+    if (!state.selectedRouteStopId || !stops.some(st => st.id === state.selectedRouteStopId)) {
+      state.selectedRouteStopId = stops[0]?.id || null;
+    }
+    const activeStop = stops.find(st => st.id === state.selectedRouteStopId) || stops[0] || null;
+    const seatList = (b.seatNumbers && b.seatNumbers.length > 0)
+      ? b.seatNumbers
+      : Array.from({ length: totalGuests }, (_, idx) => `A${String(idx + 1).padStart(2, '0')}`);
+
+    root.innerHTML = `
+      <div class="flex items-center justify-between mb-3">
+        <button onclick="navigateCustomer('orders')" class="text-xs font-bold text-[#0066E6] inline-flex items-center gap-1">
+          <i class="fa-solid fa-chevron-left"></i> Đơn của tôi
+        </button>
+        <span class="text-[11px] font-mono font-bold text-slate-500">${escapeOrderHtml(b.bookingCode)}</span>
+      </div>
+
+      ${state.orderNotice ? `
+        <div class="mb-3 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium flex items-center justify-between gap-2">
+          <span><i class="fa-solid fa-circle-check mr-1.5"></i>${escapeOrderHtml(state.orderNotice)}</span>
+          <button onclick="state.orderNotice=''; renderCustomerScreen()" class="text-emerald-700 font-bold">✕</button>
+        </div>
+      ` : ''}
+
+      <!-- 2 Tab cạnh nhau: Chi tiết vé | Lịch trình & Bản đồ -->
+      <div class="grid grid-cols-2 gap-2 p-1 bg-slate-200/70 rounded-2xl mb-4">
+        <button onclick="switchOrderDetailTab('ticket')" class="py-2.5 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 ${state.orderDetailTab === 'ticket' ? 'bg-white text-[#0066E6] shadow-sm' : 'text-slate-600'}">
+          <i class="fa-solid fa-ticket"></i> Chi tiết vé
+        </button>
+        <button onclick="switchOrderDetailTab('map')" class="py-2.5 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 ${state.orderDetailTab === 'map' ? 'bg-white text-[#0066E6] shadow-sm' : 'text-slate-600'}">
+          <i class="fa-solid fa-map-location-dot"></i> Lịch trình &amp; Bản đồ
+        </button>
+      </div>
+
+      ${state.orderDetailTab === 'ticket' ? `
+        <!-- E-Ticket & Vehicle Info Card -->
+        <div class="may-card overflow-hidden mb-4">
+          ${b.tour?.featuredImage ? `
+            <div class="relative h-36">
+              <img src="${b.tour.featuredImage}" class="w-full h-full object-cover">
+              <div class="absolute inset-0 bg-gradient-to-t from-slate-900/80 via-slate-900/20 to-transparent"></div>
+              <span class="absolute top-3 left-3 px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider ${meta.badgeClass}">${meta.label}</span>
+              <div class="absolute bottom-3 left-4 right-4 text-white">
+                <div class="text-[11px] font-mono opacity-90">${escapeOrderHtml(b.bookingCode)} · ${escapeOrderHtml(b.departure?.vehicleCode || b.departure?.code || '')}</div>
+                <h1 class="text-base font-extrabold leading-snug">${escapeOrderHtml(b.tour?.name || 'Tour du lịch Mây')}</h1>
+              </div>
+            </div>
+          ` : ''}
+
+          <div class="p-4 space-y-3 text-xs">
+            ${b.status === 'PENDING_HOLD' ? `
+              <div class="rounded-xl p-3 bg-amber-50 border border-amber-200 flex items-center justify-between">
+                <div>
+                  <div class="font-bold text-amber-900">Đang giữ ${totalGuests} chỗ (${seatList.join(', ')})</div>
+                  <div class="text-[11px] text-amber-700">Hoàn tất cọc trước khi hết hạn giữ chỗ</div>
+                </div>
+                <span id="order-hold-timer-${b.id}" class="font-mono text-base font-extrabold text-amber-900">--:--</span>
+              </div>
+            ` : ''}
+
+            <div class="grid grid-cols-2 gap-2.5">
+              <div class="bg-slate-50 rounded-xl p-2.5">
+                <div class="text-[10px] text-slate-400 font-bold uppercase mb-0.5">Ngày đi – về</div>
+                <div class="font-bold text-slate-900">${b.departure ? fmtRange(b.departure.departureDate, b.departure.returnDate) : 'Đang cập nhật'}</div>
+              </div>
+              <div class="bg-slate-50 rounded-xl p-2.5">
+                <div class="text-[10px] text-slate-400 font-bold uppercase mb-0.5">Lịch đi</div>
+                <div class="font-bold text-slate-900">${b.tour?.durationDays || 3} ngày ${b.tour?.durationNights || 2} đêm</div>
+              </div>
+              <div class="bg-slate-50 rounded-xl p-2.5">
+                <div class="text-[10px] text-slate-400 font-bold uppercase mb-0.5">Thời gian xuất phát</div>
+                <div class="font-bold text-[#0066E6]">${escapeOrderHtml(b.departure?.departureTime || '08:00')} · ${fmtDate(b.departure?.departureDate)}</div>
+              </div>
+              <div class="bg-slate-50 rounded-xl p-2.5">
+                <div class="text-[10px] text-slate-400 font-bold uppercase mb-0.5">Dự kiến đến nơi</div>
+                <div class="font-bold text-emerald-700">${escapeOrderHtml(b.departure?.estimatedArrivalTime || '13:30')}</div>
+              </div>
+            </div>
+
+            <!-- Thông tin chuyến xe, bến xe & số ghế -->
+            <div class="rounded-2xl p-3.5 bg-[#F4F8FF] border border-sky-100 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-[#0066E6]"><i class="fa-solid fa-bus mr-1"></i> THÔNG TIN CHUYẾN XE &amp; BẾN XE</span>
+                <button onclick="switchOrderDetailTab('map')" class="text-[11px] font-bold text-[#0066E6] underline">Xem bản đồ tuyến →</button>
+              </div>
+              <div class="flex justify-between gap-2"><span class="text-slate-500">Loại xe</span><strong class="text-[#0066E6] text-right">${escapeOrderHtml(b.vehicleTypeLabel || b.departure?.vehicleTypeLabel || 'Xe khách (Giường nằm 2 tầng · Có ghé trạm)')}</strong></div>
+              <div class="flex justify-between gap-2"><span class="text-slate-500">Tên chuyến xe</span><strong class="text-slate-900 text-right">${escapeOrderHtml(b.departure?.vehicleName || 'Xe Limousine Mây Travel')}</strong></div>
+              <div class="flex justify-between gap-2"><span class="text-slate-500">Mã hiệu chuyến xe</span><strong class="font-mono text-slate-900 text-right">${escapeOrderHtml(b.departure?.vehicleCode || b.departure?.code || 'MAY-01')}</strong></div>
+              <div class="flex justify-between gap-2"><span class="text-slate-500">${isTourBus ? 'Điểm đi' : 'Bến xe đón'}</span><strong class="text-slate-900 text-right">${escapeOrderHtml(b.departure?.stationName || b.departure?.pickupPoint || 'Đang cập nhật')}</strong></div>
+              ${b.departure?.dropoffStation ? `<div class="flex justify-between gap-2"><span class="text-slate-500">${isTourBus ? 'Điểm kết thúc' : 'Bến xe trả'}</span><strong class="text-slate-900 text-right">${escapeOrderHtml(b.departure.dropoffStation)}</strong></div>` : ''}
+              <div class="flex items-center justify-between gap-2 pt-1.5 border-t border-sky-200/70">
+                <span class="text-slate-500">Số ghế của bạn (${seatList.length} ghế)</span>
+                <div class="flex flex-wrap gap-1 justify-end">
+                  ${seatList.map(seat => `<span class="px-2 py-0.5 rounded-md bg-[#0066E6] text-white font-mono font-bold text-[11px]">${escapeOrderHtml(seat)}</span>`).join('')}
+                </div>
+              </div>
+            </div>
+
+            <div class="bg-slate-50 rounded-xl p-3 space-y-1.5">
+              <div class="flex justify-between gap-2"><span class="text-slate-500">Hành khách</span><strong class="text-slate-900 text-right">${b.adultsCount} người lớn${b.childrenCount ? ` · ${b.childrenCount} trẻ em` : ''}</strong></div>
+              <div class="flex justify-between gap-2"><span class="text-slate-500">Người đặt vé</span><strong class="text-slate-900 text-right">${escapeOrderHtml(b.contactName)} · ${escapeOrderHtml(b.contactPhone)}</strong></div>
+              ${b.contactEmail ? `<div class="flex justify-between gap-2"><span class="text-slate-500">Email nhận vé</span><strong class="text-slate-900 text-right">${escapeOrderHtml(b.contactEmail)}</strong></div>` : ''}
+              ${b.notes ? `<div class="flex justify-between gap-2"><span class="text-slate-500">Ghi chú</span><strong class="text-slate-900 text-right">${escapeOrderHtml(b.notes)}</strong></div>` : ''}
+            </div>
+
+            ${(b.status === 'DEPOSITED' || b.status === 'PAID_FULL') ? `
+              <div class="border-t border-dashed border-slate-200 pt-3 flex items-center gap-3.5">
+                <div class="w-24 h-24 rounded-xl border border-slate-200 bg-white p-1.5 flex-shrink-0 flex items-center justify-center">
+                  <img src="https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${qrData}" alt="QR Vé điện tử ${escapeOrderHtml(b.bookingCode)}" class="w-full h-full object-contain">
+                </div>
+                <div>
+                  <div class="text-[10px] font-bold uppercase tracking-wider text-[#0066E6] mb-0.5">VÉ ĐIỆN TỬ (E-TICKET)</div>
+                  <div class="font-mono font-extrabold text-sm text-slate-900 mb-1">${escapeOrderHtml(b.bookingCode)} · Ghế ${seatList.join(', ')}</div>
+                  <p class="text-[11px] text-slate-500 leading-relaxed">Xuất trình mã QR này tại ${escapeOrderHtml(b.departure?.stationName || 'bến xe đón')} cho nhân viên/HDV để lên xe.</p>
+                  ${b.checkedIn ? `<span class="inline-block mt-1.5 text-[10px] font-bold bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-md"><i class="fa-solid fa-check mr-1"></i>Đã điểm danh</span>` : ''}
+                </div>
+              </div>
+            ` : ''}
+          </div>
+        </div>
+
+        <!-- Tour Guide Assignment Card -->
+        <div class="may-card p-4 mb-4">
+          <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">HƯỚNG DẪN VIÊN PHỤ TRÁCH</div>
+          ${b.guide ? `
+            <div class="flex items-center justify-between gap-3">
+              <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-full bg-[#EAF2FE] text-[#0066E6] font-extrabold text-sm flex items-center justify-center">
+                  <i class="fa-solid fa-user-tie"></i>
+                </div>
+                <div>
+                  <div class="font-bold text-sm text-slate-900">${escapeOrderHtml(b.guide.fullName)}</div>
+                  <div class="text-xs text-slate-500">${escapeOrderHtml(b.guide.code)} · ${b.guide.rating || 4.9}/5 · ${(b.guide.languages || ['Việt']).join(', ')}</div>
+                </div>
+              </div>
+              <a href="tel:${escapeOrderHtml(b.guide.phone)}" class="px-3 py-2 rounded-xl bg-[#EAF2FE] text-[#0066E6] text-xs font-bold whitespace-nowrap">
+                <i class="fa-solid fa-phone mr-1"></i>${escapeOrderHtml(b.guide.phone)}
+              </a>
+            </div>
+          ` : `
+            <p class="text-xs text-slate-500">Điều hành đang phân công hướng dẫn viên cho lịch khởi hành này và sẽ cập nhật trước ngày đi.</p>
+          `}
+        </div>
+
+        <!-- Payment Summary & History -->
+        <div class="may-card p-4 mb-4 text-xs">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">CHI TIẾT THANH TOÁN</span>
+            <span class="font-bold text-[#0066E6]">${paidPct}% đã thanh toán</span>
+          </div>
+          <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden mb-3">
+            <div class="h-full bg-[#0066E6] rounded-full transition-all" style="width: ${paidPct}%"></div>
+          </div>
+          <div class="space-y-1.5">
+            <div class="flex justify-between text-slate-600"><span>Tổng giá trị đơn</span><strong class="text-slate-900">${fmtVND(b.totalAmount)}</strong></div>
+            <div class="flex justify-between text-slate-600"><span>Tiền cọc (30%)</span><strong class="text-slate-900">${fmtVND(b.depositAmount)}</strong></div>
+            <div class="flex justify-between text-slate-600"><span>Đã thanh toán</span><strong class="text-emerald-700">${fmtVND(paidAmount)}</strong></div>
+            ${b.status === 'DEPOSITED' ? `
+              <div class="flex justify-between text-[#0066E6] font-bold pt-1.5 border-t border-slate-100">
+                <span>Còn lại cần thanh toán (trước ${b.departure ? fmtDate(b.departure.bookingDeadline) : ''})</span>
+                <span>${fmtVND(b.remainingAmount)}</span>
+              </div>
+            ` : ''}
+          </div>
+
+          ${(b.payments && b.payments.length > 0) ? `
+            <div class="mt-3 pt-3 border-t border-slate-100">
+              <div class="text-[11px] font-bold text-slate-400 uppercase mb-2">Lịch sử giao dịch</div>
+              <div class="space-y-2">
+                ${b.payments.map(p => `
+                  <div class="flex items-center justify-between bg-slate-50 rounded-xl px-3 py-2">
+                    <div>
+                      <div class="font-semibold text-slate-800">${p.paymentType === 'DEPOSIT' ? 'Đặt cọc 30%' : p.paymentType === 'REMAINING' ? 'Quyết toán 70%' : p.paymentType === 'FULL' ? 'Thanh toán 100%' : 'Hoàn tiền'} · ${escapeOrderHtml(p.gateway || 'PAYOS')}</div>
+                      <div class="text-[10px] font-mono text-slate-400">${escapeOrderHtml(p.transactionId)} · ${fmtDate(p.createdAt)}</div>
+                    </div>
+                    <strong class="text-emerald-700">+${fmtVND(p.amount)}</strong>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+        </div>
+
+        <!-- BR-03 Refund Preview (For active/cancellable orders) -->
+        ${b.refundPreview && ['PENDING_HOLD', 'DEPOSITED', 'PAID_FULL'].includes(b.status) ? `
+          <div class="rounded-2xl p-4 mb-4 border" style="background: #FFF8EB; border-color: #FDE68A;">
+            <div class="text-[10px] font-bold text-amber-900 uppercase tracking-wider mb-1">CHÍNH SÁCH HUỶ TOUR (BR-03)</div>
+            <p class="text-xs text-amber-950 mb-1">${escapeOrderHtml(b.refundPreview.reason)}</p>
+            <div class="text-xs font-bold text-amber-900">Ước tính hoàn nếu huỷ hôm nay: ${fmtVND(b.refundPreview.refundAmount)} (${b.refundPreview.refundPercentage}%)</div>
+          </div>
+        ` : ''}
+
+        <!-- Action Buttons -->
+        <div class="space-y-2.5 mb-6">
+          ${b.status === 'PENDING_HOLD' ? `
+            <button onclick="openOrderPayModal('${b.id}', 'DEPOSIT')" class="may-btn-dark w-full py-3.5 text-sm">Thanh toán đặt cọc · ${fmtVND(b.depositAmount)}</button>
+            <button onclick="openOrderCancelModal('${b.id}')" class="w-full py-3 rounded-xl bg-rose-50 text-rose-600 text-xs font-bold">Huỷ giữ chỗ</button>
+          ` : ''}
+          ${b.status === 'DEPOSITED' ? `
+            <button onclick="openOrderPayModal('${b.id}', 'REMAINING')" class="may-btn-blue w-full py-3.5 text-sm">Thanh toán phần còn lại · ${fmtVND(b.remainingAmount)}</button>
+            <button onclick="openOrderCancelModal('${b.id}')" class="w-full py-3 rounded-xl bg-rose-50 text-rose-600 text-xs font-bold">Yêu cầu huỷ đơn &amp; hoàn tiền</button>
+          ` : ''}
+          ${b.tour?.id ? `
+            <button onclick="openCustomerTourById('${b.tour.id}')" class="w-full py-3 rounded-xl bg-slate-200/80 hover:bg-slate-300 text-slate-800 text-xs font-semibold transition">
+              ${['CANCELLED', 'HOLD_EXPIRED', 'REFUNDED'].includes(b.status) ? 'Đặt lại tour này' : 'Xem thông tin tour gốc'}
+            </button>
+          ` : ''}
+        </div>
+      ` : `
+        <!-- TAB 2: LỊCH TRÌNH & BẢN ĐỒ TUYẾN CỐ ĐỊNH + VỊ TRÍ KHÁCH + GIAO THÔNG 3 MÀU -->
+        ${(() => {
+          const trafficSegs = getRouteTrafficSegments(b, routeMap);
+          const totalDelay = trafficSegs.reduce((sum, seg) => sum + (seg.delayMinutes || 0), 0);
+          const custLoc = state.customerLocation;
+          const distToOrigin = custLoc ? calcDistanceKm(custLoc.lat, custLoc.lng, routeMap.origin.lat, routeMap.origin.lng) : null;
+          const distToDest = custLoc ? calcDistanceKm(custLoc.lat, custLoc.lng, routeMap.destination.lat, routeMap.destination.lng) : null;
+          return `
+        <div class="may-card p-4 mb-4">
+          <div class="flex items-start justify-between gap-2 mb-2.5">
+            <div>
+              <div class="flex flex-wrap items-center gap-1.5 mb-1">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-[#0066E6]">BẢN ĐỒ HÀNH TRÌNH XE DI CHUYỂN</span>
+                <span class="px-2 py-0.5 rounded-md bg-slate-900 text-white text-[9px] font-bold"><i class="fa-solid fa-lock mr-1"></i>Tuyến cố định · Không đổi đường</span>
+              </div>
+              <h2 class="font-extrabold text-base text-slate-900">${escapeOrderHtml(routeMap.origin?.name || '')} → ${escapeOrderHtml(routeMap.destination?.name || '')}</h2>
+              <div class="text-xs text-slate-500 mt-0.5">${routeMap.distanceKm || 350} km · Dự kiến ${escapeOrderHtml(routeMap.estimatedDuration || '6 giờ')}${totalDelay > 0 ? ` (+${totalDelay}p kẹt xe)` : ''} · ${escapeOrderHtml(b.departure?.vehicleName || 'Xe Mây Travel')}</div>
+            </div>
+          </div>
+
+          <!-- Vị trí khách hàng & Điểm kết thúc -->
+          <div class="rounded-2xl p-3 bg-slate-50 border border-slate-200/80 mb-3 text-xs space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="font-bold text-slate-800 flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-full bg-[#0066E6] inline-block animate-pulse"></span>
+                <span>${custLoc ? escapeOrderHtml(custLoc.label) : 'Chưa bật định vị vị trí của bạn'}</span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <button type="button" onclick="requestCustomerMapLocation(false)" class="px-2.5 py-1 rounded-lg bg-[#0066E6] text-white text-[11px] font-bold hover:bg-[#0052BD]">
+                  <i class="fa-solid fa-location-crosshairs mr-1"></i>Vị trí của tôi
+                </button>
+                <button type="button" onclick="useDemoCustomerLocation()" class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 text-[11px] font-semibold">
+                  Vị trí mẫu
+                </button>
+              </div>
+            </div>
+            ${custLoc ? `
+              <div class="grid grid-cols-2 gap-2 pt-1 border-t border-slate-200/70 text-[11px]">
+                <div><span class="text-slate-500">Tới điểm đón:</span> <strong class="text-slate-900">${distToOrigin} km</strong></div>
+                <div><span class="text-slate-500">Tới điểm kết thúc:</span> <strong class="text-rose-600">${distToDest} km</strong></div>
+              </div>
+            ` : `<div class="text-[11px] text-slate-500">${escapeOrderHtml(state.customerLocationStatus || 'Bấm "Vị trí của tôi" để hiển thị vị trí hiện tại của bạn cùng điểm đến trên bản đồ.')}</div>`}
+          </div>
+
+          <!-- Chú thích 3 màu giao thông -->
+          <div class="flex flex-wrap items-center gap-3 text-[11px] font-semibold text-slate-700 mb-2.5 px-1">
+            <span class="inline-flex items-center gap-1.5"><span class="w-3.5 h-1.5 rounded-full bg-[#16A34A] inline-block"></span>Xanh: Không kẹt xe</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-3.5 h-1.5 rounded-full bg-[#F59E0B] inline-block"></span>Vàng: Có thể kẹt xe</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-3.5 h-1.5 rounded-full bg-[#EF4444] inline-block"></span>Đỏ: Kẹt xe</span>
+          </div>
+
+          <!-- Interactive Map Container + Zoom Controls -->
+          <div class="relative isolate z-0 rounded-2xl overflow-hidden border border-slate-200 mb-3 bg-sky-50">
+            <div id="order-route-map" class="w-full h-72"></div>
+            <div class="absolute top-3 right-3 z-[400] flex flex-col gap-1.5">
+              <button onclick="zoomOrderMap(1)" title="Phóng to bản đồ" class="w-9 h-9 rounded-xl bg-white/95 hover:bg-white text-slate-800 font-extrabold text-base shadow border border-slate-200 flex items-center justify-center">+</button>
+              <button onclick="zoomOrderMap(-1)" title="Thu nhỏ bản đồ" class="w-9 h-9 rounded-xl bg-white/95 hover:bg-white text-slate-800 font-extrabold text-base shadow border border-slate-200 flex items-center justify-center">−</button>
+              <button onclick="fitOrderMapRoute()" title="Xem toàn tuyến" class="w-9 h-9 rounded-xl bg-white/95 hover:bg-white text-[#0066E6] text-xs shadow border border-slate-200 flex items-center justify-center"><i class="fa-solid fa-expand"></i></button>
+            </div>
+            <div class="absolute bottom-2.5 left-2.5 z-[400] bg-white/95 backdrop-blur-sm px-2.5 py-1 rounded-lg shadow text-[10px] font-semibold text-slate-700 border border-slate-200">
+              ${isTourBus
+                ? '<i class="fa-solid fa-route text-[#0066E6] mr-1"></i> Tuyến cố định (Xe du lịch): Không ghé trạm'
+                : '<i class="fa-solid fa-hand-pointer text-[#0066E6] mr-1"></i> Tuyến cố định · Bấm đoạn đường hoặc trạm để xem'}
+            </div>
+          </div>
+
+          <!-- Tình trạng giao thông từng đoạn trên tuyến đường cố định -->
+          <div class="mb-3">
+            <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">GIAO THÔNG TRÊN TUYẾN ĐƯỜNG CHỈ ĐỊNH</div>
+            <div class="space-y-1.5">
+              ${trafficSegs.map(seg => {
+                const st = getTrafficSegmentStyle(seg.status);
+                return `
+                  <button type="button" onclick="focusTrafficSegment('${seg.id}')" class="w-full text-left p-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/70 flex items-center justify-between gap-2 text-xs transition">
+                    <div class="flex items-center gap-2 min-w-0">
+                      <span class="w-2.5 h-2.5 rounded-full flex-shrink-0" style="background:${st.color};"></span>
+                      <span class="font-semibold text-slate-800 truncate">${escapeOrderHtml(seg.name)}</span>
+                    </div>
+                    <span class="px-2 py-0.5 rounded-lg text-[10px] font-bold whitespace-nowrap ${st.badgeClass}">
+                      ${st.label}${seg.delayMinutes > 0 ? ` (+${seg.delayMinutes}p)` : ` · ${seg.speedKmh || 80}km/h`}
+                    </span>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          ${isTourBus ? `
+            <div class="rounded-2xl p-3.5 bg-[#F4F8FF] border border-sky-100 text-xs space-y-1.5">
+              <div class="font-bold text-[#0066E6] text-[10px] uppercase tracking-wider"><i class="fa-solid fa-van-shuttle mr-1"></i>TUYẾN XE DU LỊCH CHẠY THẲNG (KHÔNG GHÉ TRẠM)</div>
+              <div class="flex justify-between gap-2"><span class="text-slate-500">Điểm đi</span><strong class="text-slate-900 text-right">${escapeOrderHtml(b.departure?.stationName || routeMap.origin?.name || '')}</strong></div>
+              <div class="flex justify-between gap-2"><span class="text-slate-500">Điểm kết thúc</span><strong class="text-slate-900 text-right">${escapeOrderHtml(b.departure?.dropoffStation || routeMap.destination?.name || '')}</strong></div>
+              <div class="flex justify-between gap-2"><span class="text-slate-500">Dự đoán thời gian đến</span><strong class="text-emerald-700 text-right">${escapeOrderHtml(b.departure?.estimatedArrivalTime || '13:30')}</strong></div>
+            </div>
+          ` : `
+            <!-- Quick Stop Selector Chips -->
+            ${stops.length > 0 ? `
+              <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">CÁC TRẠM DỪNG CHÂN TRÊN TUYẾN (${stops.length})</div>
+              <div class="flex flex-wrap gap-2">
+                ${stops.map((st, idx) => `
+                  <button id="stop-chip-${st.id}" onclick="selectRouteStop('${st.id}')" class="route-stop-chip px-3 py-1.5 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 ${activeStop && activeStop.id === st.id ? 'bg-[#0066E6] text-white shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
+                    <i class="fa-solid fa-mug-hot text-[11px]"></i> ${idx + 1}. ${escapeOrderHtml(st.shortName || st.name)} · ${escapeOrderHtml(st.stopTime || '')}
+                  </button>
+                `).join('')}
+              </div>
+            ` : ''}
+          `}
+        </div>`;
+        })()}
+
+        ${!isTourBus ? `
+          <!-- Stop Detail Card (Lịch sử hình thành, Đặc sản, Mặt hàng bán chạy) -->
+          <div id="route-stop-detail-card" class="mb-4">
+            ${activeStop ? renderRouteStopDetailHTML(activeStop) : ''}
+          </div>
+        ` : ''}
+
+        <!-- Day-by-Day Itinerary + External Google Maps Link -->
+        <div class="may-card p-4 mb-6">
+          <div class="flex items-center justify-between mb-3">
+            <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">LỊCH TRÌNH CHUYẾN ĐI</div>
+            <a href="https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(routeMap.origin?.name || '')}&destination=${encodeURIComponent(routeMap.destination?.name || '')}&travelmode=driving" target="_blank" rel="noopener" class="text-xs font-bold text-[#0066E6] hover:underline">
+              <i class="fa-solid fa-diamond-turn-right mr-1"></i>Mở Google Maps
+            </a>
+          </div>
+          <div class="space-y-3">
+            ${(b.tour?.itinerary || []).map((item, idx) => `
+              <div class="flex items-start gap-3">
+                <span class="w-7 h-7 rounded-lg bg-[#EAF2FE] text-[#0066E6] font-bold text-xs flex items-center justify-center flex-shrink-0">0${item.day || (idx + 1)}</span>
+                <div>
+                  <div class="font-bold text-xs text-slate-900">${escapeOrderHtml(item.title)}</div>
+                  <div class="text-[11px] text-slate-500">${escapeOrderHtml(item.subtitle || '')}</div>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `}
+    `;
+
+    startOrderCountdowns([b]);
+    if (state.orderDetailTab === 'map') {
+      initOrderRouteMap(b);
+    }
   }
 
   else if (s === 'custom') {
@@ -781,18 +1399,110 @@ async function renderCustomerScreen() {
 
   else if (s === 'account') {
     if (state.user && state.authToken) {
+      const u = state.user;
+      const initials = (u.fullName || 'K').trim().split(/\s+/).slice(-2).map(w => w[0]?.toUpperCase() || '').join('');
+      const previewAvatar = state.profileAvatarDraft !== null ? state.profileAvatarDraft : (u.avatarUrl || '');
+
       root.innerHTML = `
-        <h1 class="text-2xl font-extrabold text-slate-900 mb-4">Tài khoản của tôi</h1>
-        <div class="may-card p-5 mb-4">
-          <div class="font-bold text-lg text-slate-900">${state.user.fullName}</div>
-          <div class="text-xs text-slate-500 mb-2">${state.user.email} · ${state.user.phone || ''}</div>
-          <span class="text-[11px] font-bold bg-[#EAF2FE] text-[#0066E6] px-2.5 py-1 rounded-lg">${state.user.role}</span>
+        <div class="flex items-center justify-between mb-4">
+          <h1 class="text-2xl font-extrabold text-slate-900">Tài khoản của tôi</h1>
+          ${!state.editingProfile ? `
+            <button onclick="startEditCustomerProfile()" class="px-3 py-1.5 rounded-xl bg-[#EAF2FE] text-[#0066E6] text-xs font-bold hover:bg-sky-100 transition">
+              <i class="fa-solid fa-pen-to-square mr-1"></i>Chỉnh sửa
+            </button>
+          ` : ''}
         </div>
-        <button onclick="logoutCustomer()" class="w-full py-3 rounded-xl bg-rose-50 text-rose-600 font-semibold text-sm mb-4">Đăng xuất</button>
-        <div class="may-card p-4 text-xs text-slate-500 flex justify-between">
-          <a href="/admin" class="font-semibold text-[#0066E6]">Cổng Điều hành / Admin →</a>
-          <a href="/guide" class="font-semibold text-[#0066E6]">Cổng Hướng dẫn viên →</a>
-        </div>
+
+        ${state.profileNotice ? `
+          <div class="mb-3 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium flex items-center justify-between gap-2">
+            <span><i class="fa-solid fa-circle-check mr-1.5"></i>${escapeOrderHtml(state.profileNotice)}</span>
+            <button onclick="state.profileNotice=''; renderCustomerScreen()" class="font-bold">✕</button>
+          </div>
+        ` : ''}
+
+        ${!state.editingProfile ? `
+          <div class="may-card p-5 mb-4">
+            <div class="flex items-center gap-4 mb-4">
+              <div class="w-16 h-16 rounded-full overflow-hidden bg-[#EAF2FE] text-[#0066E6] font-extrabold text-xl flex items-center justify-center flex-shrink-0 border border-sky-200">
+                ${u.avatarUrl
+                  ? `<img src="${escapeOrderHtml(u.avatarUrl)}" alt="Ảnh đại diện" class="w-full h-full object-cover">`
+                  : `<span>${escapeOrderHtml(initials)}</span>`}
+              </div>
+              <div class="min-w-0">
+                <div class="font-bold text-lg text-slate-900 truncate">${escapeOrderHtml(u.fullName)}</div>
+                <div class="text-xs text-slate-500 truncate mb-1.5">${escapeOrderHtml(u.email)}</div>
+                <span class="text-[10px] font-bold bg-[#EAF2FE] text-[#0066E6] px-2.5 py-0.5 rounded-lg">${escapeOrderHtml(u.role)}</span>
+              </div>
+            </div>
+
+            <div class="space-y-2 pt-3 border-t border-slate-100 text-xs">
+              <div class="flex justify-between gap-2"><span class="text-slate-500">Số điện thoại</span><strong class="text-slate-900">${escapeOrderHtml(u.phone || 'Chưa cập nhật')}</strong></div>
+              <div class="flex justify-between gap-2"><span class="text-slate-500">Địa chỉ</span><strong class="text-slate-900 text-right">${escapeOrderHtml(u.address || 'Chưa cập nhật')}</strong></div>
+              <div class="flex justify-between gap-2"><span class="text-slate-500">Ngày sinh</span><strong class="text-slate-900">${escapeOrderHtml(u.dateOfBirth || 'Chưa cập nhật')}</strong></div>
+              <div class="flex justify-between gap-2"><span class="text-slate-500">Giới tính</span><strong class="text-slate-900">${escapeOrderHtml(u.gender || 'Chưa cập nhật')}</strong></div>
+            </div>
+          </div>
+
+          <button onclick="startEditCustomerProfile()" class="may-btn-dark w-full py-3 text-sm mb-2.5">
+            <i class="fa-solid fa-user-pen mr-1.5"></i>Chỉnh sửa thông tin &amp; ảnh đại diện
+          </button>
+          <button onclick="logoutCustomer()" class="w-full py-3 rounded-xl bg-rose-50 text-rose-600 font-semibold text-sm mb-4">Đăng xuất</button>
+        ` : `
+          <div class="may-card p-5 mb-4 space-y-3.5 text-xs">
+            <div class="flex items-center gap-4 pb-3 border-b border-slate-100">
+              <div id="prof-avatar-preview" class="w-16 h-16 rounded-full overflow-hidden bg-[#EAF2FE] text-[#0066E6] font-extrabold text-xl flex items-center justify-center flex-shrink-0 border border-sky-200">
+                ${previewAvatar
+                  ? `<img src="${escapeOrderHtml(previewAvatar)}" alt="Ảnh đại diện" class="w-full h-full object-cover">`
+                  : `<span>${escapeOrderHtml(initials)}</span>`}
+              </div>
+              <div class="flex-1 space-y-1.5">
+                <label class="inline-block px-3 py-1.5 rounded-xl bg-[#EAF2FE] text-[#0066E6] font-bold cursor-pointer hover:bg-sky-100 transition">
+                  <i class="fa-solid fa-camera mr-1"></i>Chọn ảnh từ máy
+                  <input type="file" accept="image/*" onchange="handleCustomerAvatarFile(this)" class="hidden">
+                </label>
+                ${previewAvatar ? `<button type="button" onclick="clearCustomerAvatarDraft()" class="ml-2 text-rose-600 font-semibold hover:underline">Xoá ảnh</button>` : ''}
+                <p class="text-[11px] text-slate-400">Hoặc dán link ảnh đại diện bên dưới</p>
+              </div>
+            </div>
+
+            <div>
+              <label class="font-semibold text-slate-600 block mb-1">Link ảnh đại diện (tuỳ chọn)</label>
+              <input id="prof-avatar-url" type="text" value="${escapeOrderHtml(previewAvatar)}" oninput="state.profileAvatarDraft=this.value" placeholder="https://..." class="may-input">
+            </div>
+            <div>
+              <label class="font-semibold text-slate-600 block mb-1">Họ và tên *</label>
+              <input id="prof-name" type="text" value="${escapeOrderHtml(u.fullName)}" class="may-input">
+            </div>
+            <div>
+              <label class="font-semibold text-slate-600 block mb-1">Số điện thoại *</label>
+              <input id="prof-phone" type="text" value="${escapeOrderHtml(u.phone || '')}" placeholder="090..." class="may-input">
+            </div>
+            <div>
+              <label class="font-semibold text-slate-600 block mb-1">Địa chỉ</label>
+              <input id="prof-address" type="text" value="${escapeOrderHtml(u.address || '')}" placeholder="Số nhà, đường, quận/huyện, tỉnh/thành" class="may-input">
+            </div>
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="font-semibold text-slate-600 block mb-1">Ngày sinh</label>
+                <input id="prof-dob" type="date" value="${escapeOrderHtml(u.dateOfBirth || '')}" class="may-input">
+              </div>
+              <div>
+                <label class="font-semibold text-slate-600 block mb-1">Giới tính</label>
+                <select id="prof-gender" class="may-input">
+                  <option value="" ${!u.gender ? 'selected' : ''}>Chọn</option>
+                  <option value="Nam" ${u.gender === 'Nam' ? 'selected' : ''}>Nam</option>
+                  <option value="Nữ" ${u.gender === 'Nữ' ? 'selected' : ''}>Nữ</option>
+                  <option value="Khác" ${u.gender === 'Khác' ? 'selected' : ''}>Khác</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="flex gap-2 pt-2">
+              <button onclick="cancelEditCustomerProfile()" class="flex-1 py-3 rounded-xl bg-slate-200 text-slate-800 font-bold">Huỷ</button>
+              <button onclick="saveCustomerProfile()" class="flex-1 may-btn-dark py-3">Lưu thay đổi</button>
+            </div>
+          </div>
+        `}
       `;
       return;
     }
@@ -818,7 +1528,7 @@ async function renderCustomerScreen() {
       </div>
 
       <button onclick="handleCustomerLogin()" class="may-btn-dark w-full py-3.5 text-sm mb-3">Đăng nhập</button>
-      <button onclick="document.getElementById('login-email').value='minhanh@email.com'; document.getElementById('login-pass').value='customer123';" class="w-full py-2.5 rounded-xl bg-[#EAF2FE] text-[#0066E6] text-xs font-semibold mb-3">Điền nhanh tài khoản khách mẫu (Minh Anh)</button>
+      <button onclick="quickLoginCustomerDemo()" class="w-full py-2.5 rounded-xl bg-[#EAF2FE] text-[#0066E6] text-xs font-semibold mb-3">Đăng nhập nhanh tài khoản khách mẫu (Minh Anh)</button>
       <button onclick="navigateCustomer('register')" class="w-full text-center text-xs font-bold text-[#0066E6] py-2">Chưa có tài khoản? Đăng ký ngay</button>
       <button onclick="navigateCustomer('home')" class="w-full text-center text-xs text-slate-500 py-2">Tiếp tục khám phá không cần đăng nhập</button>
     `;
@@ -861,19 +1571,67 @@ function renderTourCardHTML(t) {
 async function openCustomerTourById(id) {
   const res = await fetch(`/api/tours/${id}`);
   const data = await res.json();
-  if (data.data) navigateCustomer('detail', data.data);
+  if (data.data) {
+    state.bookingDraft.seatMapData = null;
+    state.bookingDraft.selectedSeats = [];
+    navigateCustomer('detail', data.data);
+  }
 }
 
 function selectCustomerDeparture(depId) {
   state.selectedDeparture = state.selectedTour.departures.find(d => d.id === depId);
+  state.bookingDraft.seatMapData = null;
+  state.bookingDraft.selectedSeats = [];
+  renderCustomerScreen();
+}
+
+function syncBookingDraftInputs() {
+  const n = document.getElementById('bk-name');
+  const p = document.getElementById('bk-phone');
+  const e = document.getElementById('bk-email');
+  const nt = document.getElementById('bk-notes');
+  if (n) state.bookingDraft.contactName = n.value;
+  if (p) state.bookingDraft.contactPhone = p.value;
+  if (e) state.bookingDraft.contactEmail = e.value;
+  if (nt) state.bookingDraft.notes = nt.value;
+}
+
+function selectBookingVehicleType(vType) {
+  syncBookingDraftInputs();
+  state.bookingDraft.vehicleType = vType;
+  state.bookingDraft.seatMapData = null;
+  state.bookingDraft.selectedSeats = [];
+  renderCustomerScreen();
+}
+
+function toggleBookingSeat(seat) {
+  syncBookingDraftInputs();
+  const totalGuests = state.bookingDraft.adults + state.bookingDraft.children;
+  const list = [...(state.bookingDraft.selectedSeats || [])];
+  const idx = list.indexOf(seat);
+  if (idx >= 0) {
+    list.splice(idx, 1);
+  } else {
+    if (list.length >= totalGuests) {
+      alert(`Bạn đang đặt cho ${totalGuests} khách, vui lòng bỏ chọn bớt ghế nếu muốn đổi sang ghế ${seat}.`);
+      return;
+    }
+    list.push(seat);
+  }
+  state.bookingDraft.selectedSeats = list;
   renderCustomerScreen();
 }
 
 function adjustGuests(type, delta) {
+  syncBookingDraftInputs();
   if (type === 'adults') {
     state.bookingDraft.adults = Math.max(1, state.bookingDraft.adults + delta);
   } else {
     state.bookingDraft.children = Math.max(0, state.bookingDraft.children + delta);
+  }
+  const totalGuests = state.bookingDraft.adults + state.bookingDraft.children;
+  if ((state.bookingDraft.selectedSeats || []).length > totalGuests) {
+    state.bookingDraft.selectedSeats = state.bookingDraft.selectedSeats.slice(0, totalGuests);
   }
   renderCustomerScreen();
 }
@@ -906,10 +1664,12 @@ async function submitCustomerHoldBooking() {
     return;
   }
 
-  state.bookingDraft.contactName = document.getElementById('bk-name').value;
-  state.bookingDraft.contactPhone = document.getElementById('bk-phone').value;
-  state.bookingDraft.contactEmail = document.getElementById('bk-email').value;
-  state.bookingDraft.notes = document.getElementById('bk-notes').value;
+  syncBookingDraftInputs();
+  const totalGuests = state.bookingDraft.adults + state.bookingDraft.children;
+  if ((state.bookingDraft.selectedSeats || []).length !== totalGuests) {
+    alert(`Vui lòng tích chọn đủ ${totalGuests} ghế trên sơ đồ xe trước khi tiếp tục thanh toán.`);
+    return;
+  }
 
   const res = await apiFetch('/api/bookings/hold', {
     method: 'POST',
@@ -918,6 +1678,8 @@ async function submitCustomerHoldBooking() {
       departure_id: state.selectedDeparture.id,
       adults_count: state.bookingDraft.adults,
       children_count: state.bookingDraft.children,
+      selected_seats: state.bookingDraft.selectedSeats,
+      vehicle_type: state.bookingDraft.vehicleType || 'COACH_SLEEPER',
       contact: {
         full_name: state.bookingDraft.contactName,
         phone: state.bookingDraft.contactPhone,
@@ -929,9 +1691,15 @@ async function submitCustomerHoldBooking() {
   const data = await res.json();
   if (data.status === 'success') {
     state.activeHold = data.data;
+    state.bookingDraft.seatMapData = null;
+    refreshOrderNotificationBadge();
     navigateCustomer('payment');
   } else {
     alert(data.message || 'Không thể giữ chỗ');
+    if (data.code === 'SEAT_ALREADY_TAKEN') {
+      state.bookingDraft.seatMapData = null;
+      renderCustomerScreen();
+    }
   }
 }
 
@@ -950,42 +1718,783 @@ async function completeCustomerDeposit() {
   const data = await res.json();
   if (data.status === 'success') {
     if (state.holdTimerInterval) clearInterval(state.holdTimerInterval);
+    refreshOrderNotificationBadge();
     navigateCustomer('success');
   }
 }
 
-async function payRemainingBalance(bookingCode, remainingAmount) {
-  if (!confirm(`Thanh toán phần còn lại ${fmtVND(remainingAmount)} cho đơn ${bookingCode}?`)) return;
+function escapeOrderHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function getOrderStatusMeta(status) {
+  const map = {
+    PENDING_HOLD: {
+      label: 'CHỜ THANH TOÁN CỌC',
+      textClass: 'text-amber-700',
+      badgeClass: 'bg-amber-100 text-amber-800'
+    },
+    DEPOSITED: {
+      label: 'ĐÃ CỌC 30% · ĐÃ XÁC NHẬN',
+      textClass: 'text-emerald-700',
+      badgeClass: 'bg-emerald-100 text-emerald-800'
+    },
+    PAID_FULL: {
+      label: 'ĐÃ THANH TOÁN ĐỦ 100%',
+      textClass: 'text-[#0066E6]',
+      badgeClass: 'bg-[#EAF2FE] text-[#0066E6]'
+    },
+    CANCELLED: {
+      label: 'ĐÃ HUỶ ĐƠN',
+      textClass: 'text-rose-600',
+      badgeClass: 'bg-rose-100 text-rose-700'
+    },
+    HOLD_EXPIRED: {
+      label: 'HẾT HẠN GIỮ CHỖ',
+      textClass: 'text-slate-500',
+      badgeClass: 'bg-slate-200 text-slate-700'
+    },
+    REFUNDED: {
+      label: 'ĐÃ HOÀN TIỀN',
+      textClass: 'text-purple-700',
+      badgeClass: 'bg-purple-100 text-purple-800'
+    }
+  };
+  return map[status] || { label: status, textClass: 'text-slate-600', badgeClass: 'bg-slate-100 text-slate-700' };
+}
+
+function renderOrderCardHTML(b) {
+  const meta = getOrderStatusMeta(b.status);
+  const totalGuests = (b.adultsCount || 0) + (b.childrenCount || 0);
+  const depRange = b.departure ? fmtRange(b.departure.departureDate, b.departure.returnDate) : '';
+  const seatLabel = (b.seatNumbers && b.seatNumbers.length > 0) ? ` · Ghế ${b.seatNumbers.join(', ')}` : '';
+
+  let summaryBlock = '';
+  if (b.status === 'PENDING_HOLD') {
+    summaryBlock = `
+      <div class="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 mb-3 flex items-center justify-between text-xs">
+        <span class="text-amber-900 font-semibold">Cần cọc 30%: <strong>${fmtVND(b.depositAmount)}</strong></span>
+        <span class="font-mono font-bold text-amber-800" id="order-hold-timer-${b.id}">--:--</span>
+      </div>
+    `;
+  } else if (b.status === 'DEPOSITED') {
+    summaryBlock = `
+      <div class="mb-3">
+        <div class="text-sm font-bold text-[#0066E6] mb-0.5">Đã cọc ${fmtVND(b.depositAmount)} / ${fmtVND(b.totalAmount)}</div>
+        <div class="text-xs text-slate-500">Còn lại ${fmtVND(b.remainingAmount)} · Hạn thanh toán trước ${b.departure ? fmtDate(b.departure.bookingDeadline) : ''}</div>
+      </div>
+    `;
+  } else if (b.status === 'PAID_FULL') {
+    summaryBlock = `
+      <div class="mb-3">
+        <div class="text-sm font-bold text-emerald-700 mb-0.5">Đã thanh toán đủ ${fmtVND(b.totalAmount)}</div>
+        <div class="text-xs text-slate-500">${b.guide ? `HDV: ${escapeOrderHtml(b.guide.fullName)} · ${escapeOrderHtml(b.guide.phone)}` : 'Sẵn sàng khởi hành · Đã xuất vé điện tử'}</div>
+      </div>
+    `;
+  } else {
+    summaryBlock = `
+      <div class="mb-3 text-xs text-slate-500">
+        Tổng giá trị đơn: <strong class="text-slate-700">${fmtVND(b.totalAmount)}</strong> · ${b.status === 'HOLD_EXPIRED' ? 'Quá thời hạn giữ chỗ 15 phút' : b.status === 'REFUNDED' ? 'Đã xử lý hoàn tiền' : 'Đơn đã được huỷ'}
+      </div>
+    `;
+  }
+
+  return `
+    <div class="may-card overflow-hidden">
+      ${b.tour?.featuredImage ? `
+        <div onclick="openOrderDetail('${b.id}')" class="relative h-36 cursor-pointer">
+          <img src="${b.tour.featuredImage}" class="w-full h-full object-cover">
+          <span class="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider ${meta.badgeClass}">${meta.label}</span>
+          <span class="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-lg text-[10px] font-mono font-bold bg-slate-900/75 text-white">${escapeOrderHtml(b.bookingCode)}</span>
+        </div>
+      ` : ''}
+      <div class="p-4">
+        ${!b.tour?.featuredImage ? `<div class="text-[11px] font-bold uppercase tracking-wider mb-1 ${meta.textClass}">${meta.label}</div>` : ''}
+        <h3 onclick="openOrderDetail('${b.id}')" class="font-bold text-base text-slate-900 mb-1 cursor-pointer hover:text-[#0066E6] transition">${escapeOrderHtml(b.tour?.name || 'Tour du lịch')}</h3>
+        <div class="text-xs text-slate-500 mb-1">${escapeOrderHtml(b.bookingCode)} · ${depRange} · ${totalGuests} khách${escapeOrderHtml(seatLabel)}</div>
+        ${b.departure?.vehicleName ? `<div class="text-[11px] text-slate-600 mb-2.5"><i class="fa-solid fa-bus text-[#0066E6] mr-1"></i> ${escapeOrderHtml(b.departure.vehicleName)} · Xuất phát ${escapeOrderHtml(b.departure.departureTime || '08:00')}</div>` : '<div class="mb-2"></div>'}
+        ${summaryBlock}
+        <div class="flex gap-2">
+          <button onclick="openOrderDetail('${b.id}', 'ticket')" class="flex-1 py-2.5 rounded-xl bg-slate-200/80 hover:bg-slate-300 text-slate-800 text-xs font-semibold transition">Chi tiết vé</button>
+          <button onclick="openOrderDetail('${b.id}', 'map')" class="px-3 py-2.5 rounded-xl bg-[#EAF2FE] text-[#0066E6] text-xs font-semibold" title="Xem bản đồ &amp; trạm dừng"><i class="fa-solid fa-map-location-dot mr-1"></i>Bản đồ</button>
+          ${b.status === 'PENDING_HOLD' ? `<button onclick="openOrderPayModal('${b.id}', 'DEPOSIT')" class="px-3 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-semibold">Cọc</button>` : ''}
+          ${b.status === 'DEPOSITED' ? `<button onclick="openOrderPayModal('${b.id}', 'REMAINING')" class="px-3 py-2.5 rounded-xl bg-[#0066E6] text-white text-xs font-semibold">Trả nốt</button>` : ''}
+          ${(b.status === 'DEPOSITED' || b.status === 'PENDING_HOLD') ? `<button onclick="openOrderCancelModal('${b.id}')" class="px-2.5 py-2.5 rounded-xl bg-rose-50 text-rose-600 text-xs font-semibold">Huỷ</button>` : ''}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function clearOrderTimers() {
+  (state.orderTimerIntervals || []).forEach(id => clearInterval(id));
+  state.orderTimerIntervals = [];
+}
+
+function startOrderCountdowns(bookings) {
+  clearOrderTimers();
+  (bookings || []).forEach(b => {
+    if (b.status !== 'PENDING_HOLD' || !b.holdExpiresAt) return;
+    const elId = `order-hold-timer-${b.id}`;
+    const expMs = new Date(b.holdExpiresAt).getTime();
+    const tick = () => {
+      const el = document.getElementById(elId);
+      if (!el) return;
+      const diff = Math.max(0, Math.floor((expMs - Date.now()) / 1000));
+      el.innerText = diff > 0
+        ? `${String(Math.floor(diff / 60)).padStart(2, '0')}:${String(diff % 60).padStart(2, '0')}`
+        : 'Hết hạn';
+    };
+    tick();
+    state.orderTimerIntervals.push(setInterval(tick, 1000));
+  });
+}
+
+let ordersSearchTimer = null;
+function handleOrdersSearch(val) {
+  state.ordersSearch = val;
+  clearTimeout(ordersSearchTimer);
+  ordersSearchTimer = setTimeout(() => {
+    renderCustomerScreen();
+    const input = document.getElementById('orders-search-input');
+    if (input) {
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    }
+  }, 180);
+}
+
+function updateOrdersBadge(notifications) {
+  const badge = document.getElementById('cnav-orders-badge');
+  if (!badge) return;
+  const unread = (notifications || []).filter(n => !n.read).length;
+  if (unread > 0) {
+    badge.innerText = unread > 9 ? '9+' : String(unread);
+    badge.classList.remove('hidden');
+  } else {
+    badge.classList.add('hidden');
+  }
+}
+
+async function refreshOrderNotificationBadge() {
+  if (!state.authToken) {
+    updateOrdersBadge([]);
+    return;
+  }
+  try {
+    const res = await apiFetch('/api/bookings');
+    if (res.ok) {
+      const data = await res.json();
+      state.orderNotifications = data.notifications || [];
+      updateOrdersBadge(state.orderNotifications);
+    }
+  } catch {}
+}
+
+async function markAllOrderNotificationsRead(bookingCode = null) {
+  const res = await apiFetch('/api/notifications/read', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(bookingCode ? { booking_code: bookingCode } : {})
+  });
+  if (res.ok) {
+    state.orderNotifications = (state.orderNotifications || []).map(n =>
+      !bookingCode || n.bookingCode === bookingCode ? { ...n, read: true } : n
+    );
+    updateOrdersBadge(state.orderNotifications);
+    if (state.customerScreen === 'orders') renderCustomerScreen();
+  }
+}
+
+function openOrderDetail(bookingId, initialTab = 'ticket', bookingCode = null) {
+  if (bookingCode) {
+    markAllOrderNotificationsRead(bookingCode);
+  }
+  const found = (state.ordersList || []).find(b => b.id === bookingId || b.bookingCode === bookingId) || { id: bookingId };
+  navigateCustomer('order_detail', { ...found, _initialTab: initialTab });
+}
+
+function switchOrderDetailTab(tab) {
+  state.orderDetailTab = tab;
+  renderCustomerScreen();
+}
+
+function getFallbackRouteMap(b) {
+  const dest = b.tour?.destination || 'Điểm đến';
+  return {
+    origin: { name: b.departure?.stationName || `Bến xe ${b.tour?.departureCity || 'TP.HCM'}`, lat: 10.8794, lng: 106.8143 },
+    destination: { name: b.departure?.dropoffStation || `Trung tâm ${dest}`, lat: 12.2388, lng: 109.1967 },
+    distanceKm: 380,
+    estimatedDuration: '6 giờ 30 phút',
+    polyline: [[10.8794, 106.8143], [10.7850, 107.0150], [12.2388, 109.1967]],
+    stops: [
+      {
+        id: 'stop-default-longthanh',
+        name: 'Trạm dừng chân Bò Sữa Long Thành',
+        shortName: 'Trạm Bò Long Thành',
+        lat: 10.7850,
+        lng: 107.0150,
+        stopTime: '07:30 – 07:50',
+        durationMinutes: 20,
+        kmFromStart: 38,
+        history: 'Trạm dừng chân nổi tiếng từ những năm 1990 gắn liền với nông trường bò sữa Long Thành trên tuyến cao tốc xuất phát từ TP.HCM.',
+        specialties: ['Sữa bò tươi thanh trùng Long Thành', 'Bánh sữa bò non', 'Yaourt phô mai'],
+        bestSellers: [
+          { name: 'Lốc 6 chai Sữa bò tươi Long Thành 500ml', price: 110000, sold: '1.200+ lượt/ngày' }
+        ]
+      }
+    ]
+  };
+}
+
+function renderRouteStopDetailHTML(stop) {
+  if (!stop) return '';
+  return `
+    <div class="may-card overflow-hidden border-sky-200">
+      ${stop.image ? `<img src="${stop.image}" class="w-full h-36 object-cover">` : ''}
+      <div class="p-4 text-xs space-y-3">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <span class="inline-block px-2 py-0.5 rounded-md bg-[#EAF2FE] text-[#0066E6] font-bold text-[10px] uppercase mb-1">
+              TRẠM DỪNG CHÂN · KM ${stop.kmFromStart || 40}
+            </span>
+            <h3 class="text-base font-extrabold text-slate-900">${escapeOrderHtml(stop.name)}</h3>
+          </div>
+          <span class="px-2.5 py-1 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 font-bold whitespace-nowrap">
+            ${escapeOrderHtml(stop.stopTime || '20 phút')}
+          </span>
+        </div>
+
+        <div class="bg-slate-50 rounded-xl p-3">
+          <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1"><i class="fa-solid fa-landmark mr-1"></i>LỊCH SỬ HÌNH THÀNH TRẠM</div>
+          <p class="text-slate-700 leading-relaxed">${escapeOrderHtml(stop.history || '')}</p>
+        </div>
+
+        <div>
+          <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5"><i class="fa-solid fa-utensils mr-1"></i>ĐẶC SẢN TRẠM</div>
+          <div class="flex flex-wrap gap-1.5">
+            ${(stop.specialties || []).map(sp => `
+              <span class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 font-semibold border border-emerald-200/70">${escapeOrderHtml(sp)}</span>
+            `).join('')}
+          </div>
+        </div>
+
+        <div>
+          <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5"><i class="fa-solid fa-fire text-rose-500 mr-1"></i>MẶT HÀNG BÁN CHẠY TẠI TRẠM</div>
+          <div class="space-y-1.5">
+            ${(stop.bestSellers || []).map(item => `
+              <div class="flex items-center justify-between bg-slate-50 rounded-xl px-3 py-2">
+                <div>
+                  <div class="font-bold text-slate-800">${escapeOrderHtml(item.name)}</div>
+                  <div class="text-[10px] text-slate-500">${escapeOrderHtml(item.sold || 'Phổ biến')}</div>
+                </div>
+                <strong class="text-[#0066E6] whitespace-nowrap ml-2">${fmtVND(item.price)}</strong>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function destroyOrderMap() {
+  if (state.orderMapInstance && typeof state.orderMapInstance.remove === 'function') {
+    try { state.orderMapInstance.remove(); } catch {}
+  }
+  state.orderMapInstance = null;
+  state.orderMapMarkers = {};
+  state.customerLocationMarker = null;
+  state.customerGuideLine = null;
+}
+
+function getTrafficSegmentStyle(status) {
+  if (status === 'JAM') {
+    return { color: '#EF4444', label: 'Kẹt xe', badgeClass: 'bg-rose-100 text-rose-800' };
+  }
+  if (status === 'MODERATE') {
+    return { color: '#F59E0B', label: 'Có thể kẹt xe', badgeClass: 'bg-amber-100 text-amber-800' };
+  }
+  return { color: '#16A34A', label: 'Không kẹt xe', badgeClass: 'bg-emerald-100 text-emerald-800' };
+}
+
+function getRouteTrafficSegments(b, routeMap) {
+  if (Array.isArray(routeMap?.trafficSegments) && routeMap.trafficSegments.length > 0) {
+    return routeMap.trafficSegments;
+  }
+  const pts = routeMap?.polyline || [
+    [routeMap.origin.lat, routeMap.origin.lng],
+    [routeMap.destination.lat, routeMap.destination.lng]
+  ];
+  if (pts.length >= 3) {
+    const mid = Math.max(1, Math.floor(pts.length / 2));
+    return [
+      { id: 'seg-fb-1', name: 'Chặng đầu xuất phát', status: 'MODERATE', label: 'Có thể kẹt xe', speedKmh: 45, delayMinutes: 5, coords: pts.slice(0, mid + 1) },
+      { id: 'seg-fb-2', name: 'Chặng chính tuyến cố định', status: 'CLEAR', label: 'Không kẹt xe', speedKmh: 85, delayMinutes: 0, coords: pts.slice(mid) }
+    ];
+  }
+  const p0 = pts[0];
+  const p1 = pts[pts.length - 1];
+  const m1 = [(p0[0] * 2 + p1[0]) / 3, (p0[1] * 2 + p1[1]) / 3];
+  const m2 = [(p0[0] + p1[0] * 2) / 3, (p0[1] + p1[1] * 2) / 3];
+  return [
+    { id: 'seg-fb-1', name: 'Chặng cửa ngõ đi', status: 'JAM', label: 'Kẹt xe', speedKmh: 28, delayMinutes: 10, coords: [p0, m1] },
+    { id: 'seg-fb-2', name: 'Chặng cao tốc thông thoáng', status: 'CLEAR', label: 'Không kẹt xe', speedKmh: 85, delayMinutes: 0, coords: [m1, m2] },
+    { id: 'seg-fb-3', name: 'Chặng vào điểm kết thúc', status: 'MODERATE', label: 'Có thể kẹt xe', speedKmh: 45, delayMinutes: 5, coords: [m2, p1] }
+  ];
+}
+
+function calcDistanceKm(lat1, lng1, lat2, lng2) {
+  const toRad = d => (d * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+}
+
+function requestCustomerMapLocation(silent = false) {
+  if (!navigator.geolocation) {
+    state.customerLocationStatus = 'Trình duyệt không hỗ trợ GPS, bạn có thể bấm "Vị trí mẫu" để xem thử.';
+    if (!silent) renderCustomerScreen();
+    return;
+  }
+  state.customerLocationStatus = 'Đang xác định vị trí của bạn...';
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      state.customerLocation = {
+        lat: pos.coords.latitude,
+        lng: pos.coords.longitude,
+        label: 'Vị trí hiện tại của bạn (GPS)',
+        isLive: true
+      };
+      state.customerLocationStatus = '';
+      if (state.customerScreen === 'order_detail' && state.orderDetailTab === 'map') {
+        renderCustomerScreen();
+      }
+    },
+    () => {
+      state.customerLocationStatus = 'Không thể truy cập GPS (hãy cấp quyền vị trí hoặc bấm "Vị trí mẫu").';
+      if (!silent) renderCustomerScreen();
+    },
+    { enableHighAccuracy: true, timeout: 6000 }
+  );
+}
+
+function useDemoCustomerLocation() {
+  const b = state.selectedOrder;
+  const routeMap = b?.tour?.routeMap || (b ? getFallbackRouteMap(b) : null);
+  const baseLat = routeMap?.origin?.lat ? routeMap.origin.lat - 0.08 : 10.7769;
+  const baseLng = routeMap?.origin?.lng ? routeMap.origin.lng - 0.11 : 106.7009;
+  state.customerLocation = {
+    lat: Number(baseLat.toFixed(4)),
+    lng: Number(baseLng.toFixed(4)),
+    label: 'Vị trí của bạn (Trung tâm TP.HCM)',
+    isLive: false
+  };
+  state.customerLocationStatus = '';
+  renderCustomerScreen();
+}
+
+function focusTrafficSegment(segId) {
+  const b = state.selectedOrder;
+  if (!b) return;
+  const routeMap = b.tour?.routeMap || getFallbackRouteMap(b);
+  const seg = getRouteTrafficSegments(b, routeMap).find(s => s.id === segId);
+  if (!seg || !seg.coords?.length) return;
+  if (state.orderMapInstance && typeof window.L !== 'undefined') {
+    const bounds = L.latLngBounds(seg.coords);
+    state.orderMapInstance.fitBounds(bounds, { padding: [45, 45] });
+  }
+}
+
+function initOrderRouteMap(b) {
+  const container = document.getElementById('order-route-map');
+  if (!container) return;
+  const isTourBus = b.vehicleType === 'TOUR_BUS' || b.vehicleInfo?.hasRestStops === false || b.departure?.hasRestStops === false;
+  const routeMap = b.tour?.routeMap || getFallbackRouteMap(b);
+  const stops = isTourBus ? [] : (routeMap.stops || []);
+  const trafficSegments = getRouteTrafficSegments(b, routeMap);
+  const polylinePts = routeMap.polyline && routeMap.polyline.length >= 2
+    ? routeMap.polyline
+    : trafficSegments.flatMap(s => s.coords || []);
+
+  if (!state.customerLocation && !state.customerLocationStatus) {
+    requestCustomerMapLocation(true);
+  }
+
+  if (typeof window.L !== 'undefined') {
+    destroyOrderMap();
+    const map = L.map(container, { zoomControl: false, attributionControl: false });
+    state.orderMapInstance = map;
+
+    const osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 18
+    });
+    let switchedFallback = false;
+    osmLayer.on('tileerror', () => {
+      if (!switchedFallback) {
+        switchedFallback = true;
+        renderSvgFallbackOrderMap(container, { ...routeMap, stops, polyline: polylinePts, trafficSegments });
+      }
+    });
+    osmLayer.addTo(map);
+
+    // Vẽ nền tuyến đường cố định của nhà xe + từng đoạn màu giao thông (Xanh / Vàng / Đỏ)
+    const baseLine = L.polyline(polylinePts, {
+      color: '#1E293B',
+      weight: 8,
+      opacity: 0.25
+    }).addTo(map);
+
+    trafficSegments.forEach(seg => {
+      const st = getTrafficSegmentStyle(seg.status);
+      const segLine = L.polyline(seg.coords, {
+        color: st.color,
+        weight: 5.5,
+        opacity: 0.95
+      }).addTo(map);
+      segLine.bindPopup(
+        `<div style="font-size:12px;"><strong>${escapeOrderHtml(seg.name)}</strong><br><span style="color:${st.color};font-weight:700;">${st.label}</span> · ~${seg.speedKmh || 80} km/h${seg.delayMinutes > 0 ? ` (+${seg.delayMinutes} phút)` : ''}</div>`
+      );
+    });
+
+    const originIcon = L.divIcon({
+      className: 'may-map-pin',
+      html: `<div style="background:#047857;color:#fff;padding:4px 8px;border-radius:10px;font-size:10px;font-weight:700;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.25);border:2px solid #fff;">Đón: ${escapeOrderHtml(routeMap.origin.name.split('(')[0].trim())}</div>`,
+      iconSize: [120, 24],
+      iconAnchor: [60, 12]
+    });
+    L.marker([routeMap.origin.lat, routeMap.origin.lng], { icon: originIcon }).addTo(map);
+
+    const destIcon = L.divIcon({
+      className: 'may-map-pin',
+      html: `<div style="background:#E11D48;color:#fff;padding:4px 8px;border-radius:10px;font-size:10px;font-weight:700;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.25);border:2px solid #fff;">Đến: ${escapeOrderHtml(routeMap.destination.name.split('(')[0].trim())}</div>`,
+      iconSize: [120, 24],
+      iconAnchor: [60, 12]
+    });
+    L.marker([routeMap.destination.lat, routeMap.destination.lng], { icon: destIcon }).addTo(map);
+
+    if (state.customerLocation) {
+      const cl = state.customerLocation;
+      const userIcon = L.divIcon({
+        className: 'may-user-pin',
+        html: `<div style="background:#0066E6;color:#fff;padding:4px 9px;border-radius:999px;font-size:10px;font-weight:800;white-space:nowrap;box-shadow:0 0 0 4px rgba(0,102,230,0.28);border:2px solid #fff;">📍 Vị trí của bạn</div>`,
+        iconSize: [110, 24],
+        iconAnchor: [55, 12]
+      });
+      state.customerLocationMarker = L.marker([cl.lat, cl.lng], { icon: userIcon }).addTo(map);
+      state.customerGuideLine = L.polyline(
+        [[cl.lat, cl.lng], [routeMap.origin.lat, routeMap.origin.lng]],
+        { color: '#0066E6', weight: 2.5, dashArray: '6, 6', opacity: 0.75 }
+      ).addTo(map);
+    }
+
+    state.orderMapMarkers = {};
+    stops.forEach(st => {
+      const isSelected = st.id === state.selectedRouteStopId;
+      const stopIcon = L.divIcon({
+        className: 'may-stop-pin',
+        html: `<div data-stop-id="${st.id}" style="cursor:pointer;background:${isSelected ? '#0066E6' : '#F59E0B'};color:#fff;padding:5px 9px;border-radius:999px;font-size:11px;font-weight:800;white-space:nowrap;box-shadow:0 3px 8px rgba(0,0,0,0.28);border:2px solid #fff;display:inline-flex;align-items:center;gap:4px;">☕ ${escapeOrderHtml(st.shortName || st.name)}</div>`,
+        iconSize: [140, 28],
+        iconAnchor: [70, 14]
+      });
+      const marker = L.marker([st.lat, st.lng], { icon: stopIcon }).addTo(map);
+      marker.on('click', () => selectRouteStop(st.id));
+      state.orderMapMarkers[st.id] = marker;
+    });
+
+    const allBounds = baseLine.getBounds();
+    if (state.customerLocation) {
+      allBounds.extend([state.customerLocation.lat, state.customerLocation.lng]);
+    }
+    map.fitBounds(allBounds, { padding: [36, 36] });
+    state.orderMapBounds = allBounds;
+
+    setTimeout(() => {
+      if (state.orderMapInstance) {
+        state.orderMapInstance.invalidateSize();
+        state.orderMapInstance.fitBounds(allBounds, { padding: [36, 36] });
+      }
+    }, 180);
+  } else {
+    renderSvgFallbackOrderMap(container, { ...routeMap, stops, polyline: polylinePts, trafficSegments });
+  }
+}
+
+function renderSvgFallbackOrderMap(container, routeMap) {
+  const stops = routeMap.stops || [];
+  const trafficSegments = routeMap.trafficSegments || [];
+  const pts = routeMap.polyline || [];
+  const extraPts = state.customerLocation ? [[state.customerLocation.lat, state.customerLocation.lng]] : [];
+  const allPts = [...pts, ...extraPts];
+  const lats = allPts.map(p => p[0]);
+  const lngs = allPts.map(p => p[1]);
+  const minLat = Math.min(...lats) - 0.15;
+  const maxLat = Math.max(...lats) + 0.15;
+  const minLng = Math.min(...lngs) - 0.25;
+  const maxLng = Math.max(...lngs) + 0.25;
+  const project = (lat, lng) => {
+    const x = 35 + ((lng - minLng) / Math.max(0.01, maxLng - minLng)) * 330;
+    const y = 215 - ((lat - minLat) / Math.max(0.01, maxLat - minLat)) * 175;
+    return [Math.round(x), Math.round(y)];
+  };
+  const [ox, oy] = project(routeMap.origin.lat, routeMap.origin.lng);
+  const [dx, dy] = project(routeMap.destination.lat, routeMap.destination.lng);
+  const custSvg = state.customerLocation ? project(state.customerLocation.lat, state.customerLocation.lng) : null;
+
+  container.innerHTML = `
+    <div style="width:100%;height:100%;overflow:hidden;position:relative;background:linear-gradient(135deg,#E0F2FE 0%,#F0F9FF 60%,#ECFDF5 100%);">
+      <svg viewBox="0 0 400 260" style="width:100%;height:100%;transform:scale(${state.orderMapSvgZoom || 1});transform-origin:center;transition:transform 0.2s ease;">
+        ${trafficSegments.length > 0
+          ? trafficSegments.map(seg => {
+              const segPts = (seg.coords || []).map(p => project(p[0], p[1]).join(',')).join(' ');
+              const st = getTrafficSegmentStyle(seg.status);
+              return `<polyline points="${segPts}" fill="none" stroke="${st.color}" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" />`;
+            }).join('')
+          : `<polyline points="${pts.map(p => project(p[0], p[1]).join(',')).join(' ')}" fill="none" stroke="#16A34A" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />`
+        }
+        ${custSvg ? `
+          <line x1="${custSvg[0]}" y1="${custSvg[1]}" x2="${ox}" y2="${oy}" stroke="#0066E6" stroke-width="2" stroke-dasharray="4,4" />
+          <circle cx="${custSvg[0]}" cy="${custSvg[1]}" r="7" fill="#0066E6" stroke="#fff" stroke-width="2" />
+          <text x="${custSvg[0]}" y="${custSvg[1] - 10}" font-size="9" font-weight="800" fill="#0052BD" text-anchor="middle">Vị trí của bạn</text>
+        ` : ''}
+        <circle cx="${ox}" cy="${oy}" r="7" fill="#047857" stroke="#fff" stroke-width="2" />
+        <text x="${ox}" y="${oy - 10}" font-size="9" font-weight="700" fill="#065F46" text-anchor="middle">Xuất phát</text>
+        <circle cx="${dx}" cy="${dy}" r="7" fill="#E11D48" stroke="#fff" stroke-width="2" />
+        <text x="${dx}" y="${dy - 10}" font-size="9" font-weight="700" fill="#9F1239" text-anchor="middle">Điểm đến</text>
+        ${stops.map(st => {
+          const [sx, sy] = project(st.lat, st.lng);
+          const sel = st.id === state.selectedRouteStopId;
+          return `
+            <g onclick="selectRouteStop('${st.id}')" style="cursor:pointer;">
+              <circle cx="${sx}" cy="${sy}" r="9" fill="${sel ? '#0066E6' : '#F59E0B'}" stroke="#fff" stroke-width="2.5" />
+              <text x="${sx}" y="${sy + 18}" font-size="9" font-weight="700" fill="#0F172A" text-anchor="middle">${escapeOrderHtml(st.shortName || st.name)}</text>
+            </g>
+          `;
+        }).join('')}
+      </svg>
+    </div>
+  `;
+}
+
+function zoomOrderMap(delta) {
+  if (state.orderMapInstance) {
+    if (delta > 0) state.orderMapInstance.zoomIn();
+    else state.orderMapInstance.zoomOut();
+    return;
+  }
+  state.orderMapSvgZoom = Math.min(2.4, Math.max(0.8, (state.orderMapSvgZoom || 1) + delta * 0.25));
+  if (state.selectedOrder) {
+    const container = document.getElementById('order-route-map');
+    const b = state.selectedOrder;
+    const isTourBus = b.vehicleType === 'TOUR_BUS' || b.vehicleInfo?.hasRestStops === false || b.departure?.hasRestStops === false;
+    const rm = b.tour?.routeMap || getFallbackRouteMap(b);
+    if (container) {
+      renderSvgFallbackOrderMap(container, {
+        ...rm,
+        stops: isTourBus ? [] : (rm.stops || []),
+        trafficSegments: getRouteTrafficSegments(b, rm)
+      });
+    }
+  }
+}
+
+function fitOrderMapRoute() {
+  if (state.orderMapInstance && state.orderMapBounds) {
+    state.orderMapInstance.fitBounds(state.orderMapBounds, { padding: [36, 36] });
+    return;
+  }
+  state.orderMapSvgZoom = 1;
+  zoomOrderMap(0);
+}
+
+function selectRouteStop(stopId) {
+  state.selectedRouteStopId = stopId;
+  const b = state.selectedOrder;
+  if (!b) return;
+  const routeMap = b.tour?.routeMap || getFallbackRouteMap(b);
+  const stop = (routeMap.stops || []).find(st => st.id === stopId);
+  if (!stop) return;
+
+  const card = document.getElementById('route-stop-detail-card');
+  if (card) {
+    card.innerHTML = renderRouteStopDetailHTML(stop);
+  }
+  document.querySelectorAll('.route-stop-chip').forEach(btn => {
+    const active = btn.id === `stop-chip-${stopId}`;
+    btn.className = `route-stop-chip px-3 py-1.5 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 ${active ? 'bg-[#0066E6] text-white shadow-sm' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`;
+  });
+  if (state.orderMapInstance) {
+    state.orderMapInstance.setView([stop.lat, stop.lng], Math.max(state.orderMapInstance.getZoom(), 11), { animate: true });
+    Object.entries(state.orderMapMarkers || {}).forEach(([id, marker]) => {
+      const sel = id === stopId;
+      const st = (routeMap.stops || []).find(x => x.id === id);
+      if (marker && st && typeof L !== 'undefined') {
+        marker.setIcon(L.divIcon({
+          className: 'may-stop-pin',
+          html: `<div style="cursor:pointer;background:${sel ? '#0066E6' : '#F59E0B'};color:#fff;padding:5px 9px;border-radius:999px;font-size:11px;font-weight:800;white-space:nowrap;box-shadow:0 3px 8px rgba(0,0,0,0.28);border:2px solid #fff;display:inline-flex;align-items:center;gap:4px;">☕ ${escapeOrderHtml(st.shortName || st.name)}</div>`,
+          iconSize: [140, 28],
+          iconAnchor: [70, 14]
+        }));
+      }
+    });
+  } else {
+    const container = document.getElementById('order-route-map');
+    if (container) renderSvgFallbackOrderMap(container, routeMap);
+  }
+}
+
+function showCustomerOrderModal(html) {
+  const backdrop = document.getElementById('customer-order-modal-backdrop');
+  const body = document.getElementById('customer-order-modal-body');
+  if (!backdrop || !body) return;
+  body.innerHTML = html;
+  backdrop.classList.remove('hidden');
+}
+
+function closeCustomerOrderModal() {
+  const backdrop = document.getElementById('customer-order-modal-backdrop');
+  if (backdrop) backdrop.classList.add('hidden');
+}
+
+function findCachedOrder(bookingId) {
+  if (state.selectedOrder && (state.selectedOrder.id === bookingId || state.selectedOrder.bookingCode === bookingId)) {
+    return state.selectedOrder;
+  }
+  return (state.ordersList || []).find(b => b.id === bookingId || b.bookingCode === bookingId);
+}
+
+function openOrderPayModal(bookingId, paymentType) {
+  const b = findCachedOrder(bookingId);
+  if (!b) return;
+  const amount = paymentType === 'DEPOSIT' ? b.depositAmount : b.remainingAmount;
+  const title = paymentType === 'DEPOSIT' ? 'Thanh toán đặt cọc 30%' : 'Thanh toán phần còn lại (70%)';
+
+  showCustomerOrderModal(`
+    <h3 class="text-lg font-extrabold text-slate-900 mb-1">${title}</h3>
+    <p class="text-xs text-slate-500 mb-4">${escapeOrderHtml(b.tour?.name || '')} · Mã đơn <strong class="font-mono">${escapeOrderHtml(b.bookingCode)}</strong></p>
+
+    <div class="rounded-2xl p-4 mb-4 bg-[#EAF2FE] flex items-center justify-between">
+      <span class="text-xs font-semibold text-slate-700">Số tiền thanh toán</span>
+      <span class="text-xl font-extrabold text-[#0066E6]">${fmtVND(amount)}</span>
+    </div>
+
+    <div class="text-xs font-bold text-slate-700 mb-2">Chọn phương thức thanh toán</div>
+    <div class="space-y-2 mb-4" id="order-pay-gateways">
+      ${[
+        ['PAYOS', 'Chuyển khoản ngân hàng (VietQR)', 'Quét mã VietQR, xác nhận tự động'],
+        ['VNPAY', 'Thẻ ATM / VNPay QR', 'Thanh toán qua cổng VNPay'],
+        ['MOMO', 'Ví MoMo', 'Xác nhận nhanh qua ví điện tử']
+      ].map(([gw, name, desc]) => `
+        <label class="may-card p-3 flex items-center justify-between cursor-pointer">
+          <div>
+            <div class="font-bold text-xs text-slate-900">${name}</div>
+            <div class="text-[11px] text-slate-500">${desc}</div>
+          </div>
+          <input type="radio" name="order-pay-gw" value="${gw}" ${state.paymentGateway === gw ? 'checked' : ''} onchange="state.paymentGateway='${gw}'" class="accent-[#0066E6]">
+        </label>
+      `).join('')}
+    </div>
+
+    <button onclick="submitOrderPaymentModal('${b.bookingCode}', '${paymentType}', ${amount})" class="may-btn-dark w-full py-3.5 text-sm">
+      Xác nhận thanh toán · ${fmtVND(amount)}
+    </button>
+    <p class="text-[11px] text-slate-400 text-center mt-2">Thanh toán bảo mật · Cập nhật trạng thái đơn tức thì</p>
+  `);
+}
+
+async function submitOrderPaymentModal(bookingCode, paymentType, amount) {
   const res = await fetch('/api/payments/webhook', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-signature': 'demo_signature' },
     body: JSON.stringify({
       orderId: bookingCode,
-      transactionId: `TXN-REM-${Date.now()}`,
-      amount: remainingAmount,
-      paymentType: 'REMAINING',
+      transactionId: `TXN-${paymentType}-${Date.now()}`,
+      amount,
+      paymentType,
+      gateway: state.paymentGateway || 'PAYOS',
       status: 'PAID'
     })
   });
   const data = await res.json();
+  closeCustomerOrderModal();
   if (data.status === 'success') {
-    alert(`Đã hoàn tất thanh toán 100% đơn ${bookingCode}! Trạng thái: PAID_FULL.`);
-    renderCustomerScreen();
+    state.ordersTab = 'upcoming';
+    state.orderNotice = paymentType === 'DEPOSIT'
+      ? `Đã thanh toán cọc đơn ${bookingCode}! Vé điện tử đã sẵn sàng.`
+      : `Đã hoàn tất thanh toán 100% đơn ${bookingCode}!`;
+    await refreshOrderNotificationBadge();
+    await renderCustomerScreen();
+  } else {
+    alert(data.message || 'Không thể xử lý thanh toán.');
   }
 }
 
-async function cancelCustomerBooking(id) {
-  if (!confirm('Xác nhận huỷ đơn đặt tour này? Hệ thống sẽ tính tiền hoàn theo chính sách BR-03.')) return;
-  const res = await apiFetch(`/api/bookings/${id}/cancel`, {
+function openOrderCancelModal(bookingId) {
+  const b = findCachedOrder(bookingId);
+  if (!b) return;
+  const rp = b.refundPreview || { refundAmount: 0, refundPercentage: 0, reason: 'Áp dụng theo chính sách BR-03 của Mây Travel.' };
+
+  showCustomerOrderModal(`
+    <h3 class="text-lg font-extrabold text-slate-900 mb-1">Xác nhận huỷ đơn đặt tour</h3>
+    <p class="text-xs text-slate-500 mb-4">${escapeOrderHtml(b.tour?.name || '')} · Mã đơn <strong class="font-mono">${escapeOrderHtml(b.bookingCode)}</strong></p>
+
+    <div class="rounded-2xl p-4 mb-4 border" style="background: #FFF8EB; border-color: #FDE68A;">
+      <div class="text-[10px] font-bold text-amber-900 uppercase tracking-wider mb-1">CHI TIẾT HOÀN TIỀN THEO CHÍNH SÁCH BR-03</div>
+      <p class="text-xs text-amber-950 mb-2">${escapeOrderHtml(rp.reason)}</p>
+      <div class="flex items-center justify-between pt-2 border-t border-amber-200/70 text-xs">
+        <span class="font-semibold text-amber-900">Số tiền được hoàn (${rp.refundPercentage}%)</span>
+        <strong class="text-base text-amber-950">${fmtVND(rp.refundAmount)}</strong>
+      </div>
+    </div>
+
+    <div class="flex gap-2">
+      <button onclick="closeCustomerOrderModal()" class="flex-1 py-3 rounded-xl bg-slate-200 text-slate-800 text-xs font-bold">Giữ lại chuyến đi</button>
+      <button onclick="confirmOrderCancelModal('${b.id}', '${escapeOrderHtml(b.bookingCode)}')" class="flex-1 py-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">Xác nhận huỷ đơn</button>
+    </div>
+  `);
+}
+
+async function confirmOrderCancelModal(bookingId, bookingCode) {
+  const res = await apiFetch(`/api/bookings/${bookingId}/cancel`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ reason: 'CUSTOMER_CANCEL' })
   });
   const data = await res.json();
+  closeCustomerOrderModal();
   if (data.status === 'success') {
-    alert(`Đã huỷ đơn!\nHoàn lại: ${fmtVND(data.data.refund.refundAmount)} (${data.data.refund.refundPercentage}%)\n${data.data.refund.reason}`);
-    renderCustomerScreen();
+    state.ordersTab = 'past';
+    state.orderNotice = `Đã huỷ đơn ${bookingCode}. Hoàn lại: ${fmtVND(data.data.refund.refundAmount)} (${data.data.refund.refundPercentage}%).`;
+    await refreshOrderNotificationBadge();
+    await renderCustomerScreen();
+  } else {
+    alert(data.message || 'Không thể huỷ đơn đặt tour.');
   }
+}
+
+async function payRemainingBalance(bookingCode, remainingAmount) {
+  const found = (state.ordersList || []).find(b => b.bookingCode === bookingCode);
+  if (found) {
+    openOrderPayModal(found.id, 'REMAINING');
+    return;
+  }
+  await submitOrderPaymentModal(bookingCode, 'REMAINING', remainingAmount);
+}
+
+async function cancelCustomerBooking(id) {
+  const found = findCachedOrder(id);
+  if (found) {
+    openOrderCancelModal(found.id);
+    return;
+  }
+  await confirmOrderCancelModal(id, id);
 }
 
 function toggleCustomStyle(st) {
@@ -1030,6 +2539,118 @@ async function openBlogDetail(id) {
   if (data.data) navigateCustomer('blog_detail', data.data);
 }
 
+async function quickLoginCustomerDemo() {
+  document.getElementById('login-email').value = 'minhanh@email.com';
+  document.getElementById('login-pass').value = 'customer123';
+  await handleCustomerLogin();
+}
+
+function compressImageToDataUrl(file, maxSize = 256) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', 0.82));
+      };
+      img.onerror = reject;
+      img.src = e.target.result;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+function startEditCustomerProfile() {
+  state.editingProfile = true;
+  state.profileAvatarDraft = state.user?.avatarUrl || '';
+  state.profileNotice = '';
+  renderCustomerScreen();
+}
+
+function cancelEditCustomerProfile() {
+  state.editingProfile = false;
+  state.profileAvatarDraft = null;
+  renderCustomerScreen();
+}
+
+function clearCustomerAvatarDraft() {
+  state.profileAvatarDraft = '';
+  renderCustomerScreen();
+}
+
+async function handleCustomerAvatarFile(input) {
+  const file = input.files?.[0];
+  if (!file) return;
+  try {
+    const dataUrl = await compressImageToDataUrl(file, 256);
+    state.profileAvatarDraft = dataUrl;
+    const urlInput = document.getElementById('prof-avatar-url');
+    if (urlInput) urlInput.value = dataUrl;
+    const preview = document.getElementById('prof-avatar-preview');
+    if (preview) {
+      preview.innerHTML = `<img src="${dataUrl}" alt="Ảnh đại diện" class="w-full h-full object-cover">`;
+    }
+  } catch {
+    alert('Không thể đọc file ảnh này, vui lòng thử ảnh khác.');
+  }
+}
+
+async function saveCustomerProfile() {
+  const fullName = document.getElementById('prof-name')?.value?.trim();
+  const phone = document.getElementById('prof-phone')?.value?.trim();
+  const address = document.getElementById('prof-address')?.value?.trim() || '';
+  const dateOfBirth = document.getElementById('prof-dob')?.value || '';
+  const gender = document.getElementById('prof-gender')?.value || '';
+  const avatarUrl = (state.profileAvatarDraft !== null
+    ? state.profileAvatarDraft
+    : document.getElementById('prof-avatar-url')?.value || '').trim();
+
+  if (!fullName || !phone) {
+    alert('Vui lòng nhập đầy đủ Họ tên và Số điện thoại.');
+    return;
+  }
+
+  const res = await apiFetch('/api/auth/profile', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fullName, phone, address, dateOfBirth, gender, avatarUrl })
+  });
+  const data = await res.json();
+  if (res.ok && data.status === 'success') {
+    state.user = data.data.user;
+    localStorage.setItem('may_customer_user', JSON.stringify(state.user));
+    state.bookingDraft.contactName = state.user.fullName;
+    state.bookingDraft.contactPhone = state.user.phone || state.bookingDraft.contactPhone;
+    state.editingProfile = false;
+    state.profileAvatarDraft = null;
+    state.profileNotice = 'Đã lưu thông tin cá nhân lên hệ thống!';
+    renderCustomerScreen();
+  } else {
+    alert(data.message || 'Không thể cập nhật thông tin cá nhân.');
+  }
+}
+
+async function refreshCustomerProfile() {
+  if (!state.authToken) return;
+  try {
+    const res = await apiFetch('/api/auth/me');
+    if (res.ok) {
+      const data = await res.json();
+      if (data.data?.user && data.data.user.role !== 'GUEST') {
+        state.user = data.data.user;
+        localStorage.setItem('may_customer_user', JSON.stringify(state.user));
+      }
+    }
+  } catch {}
+}
+
 async function handleCustomerLogin() {
   const res = await fetch('/api/auth/login', {
     method: 'POST',
@@ -1052,6 +2673,7 @@ async function handleCustomerLogin() {
     state.bookingDraft.contactPhone = state.user.phone || state.bookingDraft.contactPhone;
     const nextScreen = state.pendingReturnScreen || 'home';
     state.pendingReturnScreen = null;
+    refreshOrderNotificationBadge();
     navigateCustomer(nextScreen);
   } else {
     alert(data.message);
@@ -1061,6 +2683,8 @@ async function handleCustomerLogin() {
 function logoutCustomer() {
   state.user = null;
   state.authToken = null;
+  state.orderNotifications = [];
+  updateOrdersBadge([]);
   localStorage.removeItem('may_customer_token');
   localStorage.removeItem('may_customer_user');
   renderCustomerScreen();
@@ -1087,6 +2711,7 @@ async function handleCustomerRegister() {
     alert('Tạo tài khoản thành công!');
     const nextScreen = state.pendingReturnScreen || 'home';
     state.pendingReturnScreen = null;
+    refreshOrderNotificationBadge();
     navigateCustomer(nextScreen);
   } else {
     alert(data.message);
@@ -1552,6 +3177,7 @@ async function confirmMayAIHold() {
   if (data.status === 'success') {
     ai.activeHold = data.data;
     ai.step = 'payment';
+    refreshOrderNotificationBadge();
     renderMayAIScreen();
   } else {
     alert(data.message);
@@ -1573,6 +3199,7 @@ async function completeMayAIDeposit() {
   const data = await res.json();
   if (data.status === 'success') {
     if (state.holdTimerInterval) clearInterval(state.holdTimerInterval);
+    refreshOrderNotificationBadge();
     ai.step = 'success';
     renderMayAIScreen();
   }
@@ -2280,4 +3907,6 @@ async function togglePassengerCheckIn(bookingId, checkedIn) {
 // =========================================================================
 window.onload = () => {
   switchAppMode('customer');
+  refreshCustomerProfile();
+  refreshOrderNotificationBadge();
 };

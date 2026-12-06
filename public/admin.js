@@ -16,7 +16,8 @@ const adState = {
   guides: [],
   customTours: [],
   blogs: [],
-  users: []
+  users: [],
+  notifications: []
 };
 
 const fmtVND = (n) => Number(n || 0).toLocaleString('vi-VN') + 'đ';
@@ -130,14 +131,16 @@ async function loadAdminData() {
   adState.dashboard = results[0].data;
   adState.tours = results[1].data?.items || [];
   adState.bookings = results[2].data || [];
+  adState.notifications = results[2].notifications || [];
   adState.guides = results[3].data || [];
   adState.customTours = results[4].data || [];
   adState.blogs = results[5].data || [];
   if (results[6]) adState.users = results[6].data || [];
 
   const att = adState.dashboard?.attention || {};
+  const unreadNotifs = adState.notifications.filter(n => !n.read).length;
   const alertCount = (att.pending_holds_count || 0) + (att.unassigned_departures_count || 0) + (att.new_custom_tours_count || 0);
-  document.getElementById('ad-alerts-badge').innerText = `Thông báo (${alertCount})`;
+  document.getElementById('ad-alerts-badge').innerText = `Thông báo (${unreadNotifs + alertCount})`;
 
   renderAdminTab();
 }
@@ -297,27 +300,46 @@ function renderAdminTab() {
   }
 
   else if (tab === 'users') {
+    const users = adState.users.filter(u =>
+      !q ||
+      (u.fullName || '').toLowerCase().includes(q) ||
+      (u.email || '').toLowerCase().includes(q) ||
+      (u.phone || '').toLowerCase().includes(q)
+    );
     root.innerHTML = `
       <div class="flex justify-between items-start mb-6">
-        <div><h1 class="text-2xl font-extrabold">Quản lý tài khoản &amp; phân quyền (Chỉ ADMIN)</h1><p class="text-xs text-slate-500 mt-1">Tạo và phân quyền ADMIN, OPERATOR, GUIDE, CUSTOMER.</p></div>
+        <div><h1 class="text-2xl font-extrabold">Quản lý tài khoản &amp; phân quyền (Chỉ ADMIN)</h1><p class="text-xs text-slate-500 mt-1">Tạo, chỉnh sửa thông tin cá nhân, ảnh đại diện &amp; phân quyền đồng bộ Supabase.</p></div>
         <button onclick="openCreateUserModal()" class="may-btn-dark px-4 py-2.5 text-xs">+ Tạo tài khoản</button>
       </div>
       <div class="may-card overflow-hidden"><div class="overflow-x-auto"><table class="w-full text-left text-xs">
-        <thead class="bg-slate-50 text-slate-500"><tr><th class="p-3.5">Họ tên</th><th class="p-3.5">Email</th><th class="p-3.5">SĐT</th><th class="p-3.5">Vai trò</th><th class="p-3.5 text-right">Đổi vai trò</th></tr></thead>
+        <thead class="bg-slate-50 text-slate-500"><tr><th class="p-3.5">Người dùng</th><th class="p-3.5">Email / SĐT</th><th class="p-3.5">Thông tin thêm</th><th class="p-3.5">Vai trò</th><th class="p-3.5 text-right">Thao tác</th></tr></thead>
         <tbody class="divide-y divide-slate-100">
-          ${adState.users.map(u => `
+          ${users.map(u => {
+            const ini = (u.fullName || 'U').trim().split(/\s+/).slice(-2).map(w => w[0]?.toUpperCase() || '').join('');
+            return `
             <tr>
-              <td class="p-3.5 font-semibold">${u.fullName}</td>
-              <td class="p-3.5">${u.email}</td>
-              <td class="p-3.5">${u.phone || '—'}</td>
+              <td class="p-3.5">
+                <div class="flex items-center gap-2.5">
+                  <div class="w-9 h-9 rounded-full overflow-hidden bg-sky-50 text-[#0066E6] font-bold flex items-center justify-center flex-shrink-0 border border-sky-100">
+                    ${u.avatarUrl ? `<img src="${u.avatarUrl}" class="w-full h-full object-cover">` : `<span>${ini}</span>`}
+                  </div>
+                  <div class="font-semibold text-slate-900">${u.fullName}</div>
+                </div>
+              </td>
+              <td class="p-3.5"><div>${u.email}</div><div class="text-slate-400">${u.phone || '—'}</div></td>
+              <td class="p-3.5 text-slate-600">
+                <div>${u.address || 'Chưa có địa chỉ'}</div>
+                <div class="text-[11px] text-slate-400">${[u.gender, u.dateOfBirth].filter(Boolean).join(' · ') || '—'}</div>
+              </td>
               <td class="p-3.5"><span class="px-2.5 py-1 rounded-lg font-bold ${u.role === 'ADMIN' ? 'bg-sky-100 text-sky-800' : u.role === 'OPERATOR' ? 'bg-indigo-100 text-indigo-800' : u.role === 'GUIDE' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100'}">${u.role}</span></td>
-              <td class="p-3.5 text-right">
+              <td class="p-3.5 text-right space-x-2 whitespace-nowrap">
+                <button onclick="openEditUserModal('${u.id}')" class="px-2.5 py-1 rounded-lg bg-[#EAF2FE] text-[#0066E6] font-bold hover:bg-sky-100">Chỉnh sửa</button>
                 <select onchange="changeUserRole('${u.id}', this.value)" class="border border-slate-200 rounded-lg px-2 py-1 text-xs">
                   ${['CUSTOMER', 'GUIDE', 'OPERATOR', 'ADMIN'].map(r => `<option value="${r}" ${u.role === r ? 'selected' : ''}>${r}</option>`).join('')}
                 </select>
               </td>
-            </tr>
-          `).join('')}
+            </tr>`;
+          }).join('')}
         </tbody>
       </table></div></div>
     `;
@@ -381,6 +403,120 @@ async function submitNewUser() {
     body: JSON.stringify({ fullName: document.getElementById('nu-name').value, email: document.getElementById('nu-email').value, phone: document.getElementById('nu-phone').value, password: document.getElementById('nu-pass').value, role: document.getElementById('nu-role').value })
   });
   if (res.ok) { closeAdModal(); loadAdminData(); }
+}
+
+function compressAdminAvatar(file, maxSize = 256) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', 0.82));
+      };
+      img.onerror = reject;
+      img.src = e.target.result;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+async function handleAdminUserAvatarFile(input) {
+  const file = input.files?.[0];
+  if (!file) return;
+  try {
+    const dataUrl = await compressAdminAvatar(file, 256);
+    const urlInput = document.getElementById('eu-avatar');
+    if (urlInput) urlInput.value = dataUrl;
+    const prev = document.getElementById('eu-avatar-preview');
+    if (prev) prev.innerHTML = `<img src="${dataUrl}" class="w-full h-full object-cover">`;
+  } catch {
+    alert('Không thể đọc ảnh này.');
+  }
+}
+
+function openEditUserModal(userId) {
+  const u = (adState.users || []).find(x => x.id === userId);
+  if (!u) return;
+  const ini = (u.fullName || 'U').trim().split(/\s+/).slice(-2).map(w => w[0]?.toUpperCase() || '').join('');
+  document.getElementById('ad-modal-body').innerHTML = `
+    <h3 class="font-bold text-lg mb-3">Chỉnh sửa thông tin người dùng</h3>
+    <div class="space-y-3 text-xs">
+      <div class="flex items-center gap-3 pb-2 border-b border-slate-100">
+        <div id="eu-avatar-preview" class="w-14 h-14 rounded-full overflow-hidden bg-sky-50 text-[#0066E6] font-extrabold text-lg flex items-center justify-center border border-sky-100 flex-shrink-0">
+          ${u.avatarUrl ? `<img src="${u.avatarUrl}" class="w-full h-full object-cover">` : `<span>${ini}</span>`}
+        </div>
+        <div class="space-y-1">
+          <label class="inline-block px-3 py-1.5 rounded-xl bg-[#EAF2FE] text-[#0066E6] font-bold cursor-pointer">
+            <i class="fa-solid fa-camera mr-1"></i>Đổi ảnh đại diện
+            <input type="file" accept="image/*" onchange="handleAdminUserAvatarFile(this)" class="hidden">
+          </label>
+          <button type="button" onclick="document.getElementById('eu-avatar').value=''; document.getElementById('eu-avatar-preview').innerHTML='<span>${ini}</span>';" class="ml-2 text-rose-600 font-semibold hover:underline">Xoá ảnh</button>
+        </div>
+      </div>
+      <div><label class="font-semibold text-slate-600 block mb-1">Link ảnh đại diện</label><input id="eu-avatar" type="text" value="${(u.avatarUrl || '').replace(/"/g, '&quot;')}" placeholder="https://..." class="may-input"></div>
+      <div><label class="font-semibold text-slate-600 block mb-1">Họ và tên *</label><input id="eu-name" type="text" value="${(u.fullName || '').replace(/"/g, '&quot;')}" class="may-input"></div>
+      <div class="grid grid-cols-2 gap-2">
+        <div><label class="font-semibold text-slate-600 block mb-1">Email *</label><input id="eu-email" type="email" value="${(u.email || '').replace(/"/g, '&quot;')}" class="may-input"></div>
+        <div><label class="font-semibold text-slate-600 block mb-1">Số điện thoại</label><input id="eu-phone" type="text" value="${(u.phone || '').replace(/"/g, '&quot;')}" class="may-input"></div>
+      </div>
+      <div><label class="font-semibold text-slate-600 block mb-1">Địa chỉ</label><input id="eu-address" type="text" value="${(u.address || '').replace(/"/g, '&quot;')}" class="may-input"></div>
+      <div class="grid grid-cols-3 gap-2">
+        <div><label class="font-semibold text-slate-600 block mb-1">Ngày sinh</label><input id="eu-dob" type="date" value="${u.dateOfBirth || ''}" class="may-input"></div>
+        <div>
+          <label class="font-semibold text-slate-600 block mb-1">Giới tính</label>
+          <select id="eu-gender" class="may-input">
+            <option value="" ${!u.gender ? 'selected' : ''}>—</option>
+            <option value="Nam" ${u.gender === 'Nam' ? 'selected' : ''}>Nam</option>
+            <option value="Nữ" ${u.gender === 'Nữ' ? 'selected' : ''}>Nữ</option>
+            <option value="Khác" ${u.gender === 'Khác' ? 'selected' : ''}>Khác</option>
+          </select>
+        </div>
+        <div>
+          <label class="font-semibold text-slate-600 block mb-1">Vai trò</label>
+          <select id="eu-role" class="may-input">
+            ${['CUSTOMER', 'GUIDE', 'OPERATOR', 'ADMIN'].map(r => `<option value="${r}" ${u.role === r ? 'selected' : ''}>${r}</option>`).join('')}
+          </select>
+        </div>
+      </div>
+      <div><label class="font-semibold text-slate-600 block mb-1">Đặt lại mật khẩu mới (bỏ trống nếu giữ nguyên)</label><input id="eu-pass" type="password" placeholder="Tối thiểu 6 ký tự" class="may-input"></div>
+      <button onclick="submitEditUser('${u.id}')" class="may-btn-dark w-full py-3">Lưu lên Supabase</button>
+    </div>
+  `;
+  document.getElementById('ad-modal-backdrop').classList.remove('hidden');
+}
+
+async function submitEditUser(userId) {
+  const payload = {
+    fullName: document.getElementById('eu-name').value.trim(),
+    email: document.getElementById('eu-email').value.trim(),
+    phone: document.getElementById('eu-phone').value.trim(),
+    address: document.getElementById('eu-address').value.trim(),
+    dateOfBirth: document.getElementById('eu-dob').value,
+    gender: document.getElementById('eu-gender').value,
+    avatarUrl: document.getElementById('eu-avatar').value.trim(),
+    role: document.getElementById('eu-role').value
+  };
+  const nextPass = document.getElementById('eu-pass').value;
+  if (nextPass) payload.password = nextPass;
+
+  const res = await adFetch(`/api/users/${userId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  const data = await res.json();
+  if (res.ok) {
+    closeAdModal();
+    await loadAdminData();
+  } else {
+    alert(data.message || 'Không thể cập nhật người dùng.');
+  }
 }
 
 function openCreateTourModal() {
@@ -448,6 +584,54 @@ async function submitNewBlog() {
 }
 
 function closeAdModal() { document.getElementById('ad-modal-backdrop').classList.add('hidden'); }
+
+function openAdminNotificationsModal() {
+  const notifs = adState.notifications || [];
+  const unreadCount = notifs.filter(n => !n.read).length;
+  document.getElementById('ad-modal-body').innerHTML = `
+    <div class="flex items-center justify-between pr-6 mb-3">
+      <div>
+        <h3 class="font-bold text-lg text-slate-900">Thông báo đăng ký vé tour của khách</h3>
+        <p class="text-xs text-slate-500">Lưu tự động khi khách giữ chỗ, đặt cọc, thanh toán đủ hoặc huỷ đơn (${notifs.length} thông báo · ${unreadCount} chưa đọc)</p>
+      </div>
+    </div>
+    ${unreadCount > 0 ? `<button onclick="markAdminNotificationsRead()" class="mb-3 text-xs font-bold text-[#0066E6] hover:underline">Đánh dấu tất cả đã đọc</button>` : ''}
+    <div class="space-y-2.5 max-h-[60vh] overflow-y-auto pr-1 text-xs">
+      ${notifs.length > 0 ? notifs.map(n => `
+        <div class="p-3 rounded-xl border ${n.read ? 'bg-white border-slate-200' : 'bg-[#EAF2FE]/60 border-sky-200'}">
+          <div class="flex items-start justify-between gap-2 mb-1">
+            <div class="font-bold text-slate-900">${!n.read ? '<span class="inline-block w-2 h-2 rounded-full bg-[#0066E6] mr-1.5"></span>' : ''}${n.title}</div>
+            <span class="text-[10px] text-slate-400 whitespace-nowrap">${fmtDate(n.createdAt)}</span>
+          </div>
+          <p class="text-slate-600 mb-2">${n.message}</p>
+          <div class="flex items-center justify-between text-[11px]">
+            <span class="text-slate-500">${n.userEmail || 'Khách hàng'} · <strong class="font-mono">${n.bookingCode || ''}</strong></span>
+            <button onclick="jumpToAdminBooking('${n.bookingCode || ''}')" class="font-bold text-[#0066E6] hover:underline">Xem đơn →</button>
+          </div>
+        </div>
+      `).join('') : '<div class="p-6 text-center text-slate-500 bg-slate-50 rounded-xl">Chưa có thông báo đặt vé nào.</div>'}
+    </div>
+  `;
+  document.getElementById('ad-modal-backdrop').classList.remove('hidden');
+}
+
+async function markAdminNotificationsRead(bookingCode = null) {
+  const res = await adFetch('/api/notifications/read', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(bookingCode ? { booking_code: bookingCode } : {})
+  });
+  if (res.ok) {
+    await loadAdminData();
+    openAdminNotificationsModal();
+  }
+}
+
+function jumpToAdminBooking(bookingCode) {
+  closeAdModal();
+  adState.search = (bookingCode || '').toLowerCase();
+  switchAdminTab('bookings');
+}
 
 window.onload = () => {
   if (adState.token && adState.user && ['ADMIN', 'OPERATOR'].includes(adState.user.role)) showWorkspace();

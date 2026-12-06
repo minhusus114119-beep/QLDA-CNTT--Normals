@@ -146,3 +146,11 @@ body {
 input[type="range"] {
   accent-color: var(--may-blue);
 }
+
+/* Keep Leaflet internal z-indexes trapped below sticky header, bottom nav & modals */
+#order-route-map,
+.leaflet-container {
+  position: relative;
+  z-index: 0 !important;
+  isolation: isolate;
+}
