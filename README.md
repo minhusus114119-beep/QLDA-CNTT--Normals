@@ -1,91 +1,85 @@
-# Mây Travel — Hệ Thống Bán Tour Online & Chatbot AI Tư Vấn Tour (MVC)
+# Mây Travel — Hệ Thống Bán Tour Online & Chatbot AI Tư Vấn Tour (MVC + Supabase + Vector RAG)
 
-Hệ thống bán tour theo lịch khởi hành cố định, quản lý chỗ trống theo thời gian thực (**Zero Overbooking**), giữ chỗ tạm thời **15 phút**, thanh toán đặt cọc trực tuyến (Idempotent Webhook), cổng quản trị **Điều hành**, cổng **Hướng dẫn viên** và trợ lý **Mây AI** — tuân thủ quy trình **SDD (Spec-Driven Development)** và kiến trúc **MVC (Model - View - Controller)**.
+Hệ thống bán tour du lịch trong nước theo lịch khởi hành cố định, quản lý chỗ trống theo thời gian thực (**Zero Overbooking**), giữ chỗ tạm thời **15 phút**, thanh toán đặt cọc trực tuyến (Idempotent Webhook HMAC-SHA256), đồng bộ **11 bảng trên Supabase PostgreSQL Cloud** (Prisma ORM), xác thực **JWT HS256 (RFC 7519)**, nhật ký truy vết chuỗi băm **Audit Log**, tài liệu **OpenAPI 3.0**, cổng **Điều hành**, cổng **Hướng dẫn viên** và trợ lý **Mây AI (Hybrid Vector/TF-IDF RAG + 7 Tools + LLM API)** — tuân thủ quy trình **SDD (Spec-Driven Development)** và kiến trúc **MVC**.
 
 ---
 
-## 1. Cấu Trúc Thư Mục (Chuẩn MVC & SDD)
+## 1. Cấu Trúc Thư Mục (Chuẩn MVC, SDD & DevOps)
 
 ```text
-D:\Normals\
-├── spec.md                              # Đặc tả yêu cầu nghiệp vụ (What)
+QLDA-CNTT--Normals/
+├── spec.md                              # Đặc tả yêu cầu nghiệp vụ (What: FR-01 -> FR-21, AC-01 -> AC-20)
 ├── plan.md                              # Kiến trúc hệ thống & Giải thuật (How)
-├── tasks.md                             # Phân rã công việc theo Milestone (Breakdown)
-├── public/                              # Giao diện Web Responsive (Mobile-First + Desktop Workspace)
-│   ├── index.html                       # 4 góc nhìn: Khách hàng, Mây AI, Điều hành, HDV
-│   ├── styles.css                       # Design tokens theo hệ thống thiết kế Mây (Figma)
-│   └── app.js                           # Controller phía Client kết nối REST API
+├── tasks.md                             # Phân rã công việc theo Milestone M1 -> M17 (Breakdown)
+├── Dockerfile                           # Đóng gói Production Node 20 Alpine + Prisma + HEALTHCHECK
+├── docker-compose.yml                   # Stack triển khai App + Nginx Reverse Proxy SSL/HTTPS
+├── render.yaml                          # Cloud Blueprint triển khai 1-click kèm SSL
+├── deploy/nginx/ssl-default.conf        # Cấu hình Nginx TLS 1.2/1.3, HSTS & Reverse Proxy
+├── public/                              # Giao diện Web Responsive (3 cổng tách biệt)
+│   ├── index.html & app.js              # Cổng Khách hàng & Mây AI
+│   ├── admin.html & admin.js            # Cổng Quản trị & Điều hành (gồm mục 09 Mây AI & Kho RAG)
+│   ├── guide.html & guide.js            # Cổng Hướng dẫn viên
+│   └── styles.css                       # Design tokens theo hệ thống thiết kế Mây (Figma)
 ├── src/                                 # Mã nguồn Server theo chuẩn MVC
-│   ├── config/
-│   │   ├── database.js                  # Interactive Transaction + Mutex Lock chống Overbooking
-│   │   └── env.js                       # Cấu hình biến môi trường
-│   ├── middlewares/
-│   │   ├── auth.middleware.js           # Xác thực JWT & Phân quyền RBAC 5 vai trò
-│   │   └── rate-limit.middleware.js     # Bảo vệ API Chatbot khỏi lạm dụng
-│   ├── models/
-│   │   ├── prisma/schema.prisma         # Lược đồ CSDL quan hệ 10 thực thể
-│   │   ├── tour.model.js                # Truy vấn Tour, Lịch khởi hành & Bộ lọc đa tiêu chí
-│   │   ├── booking.model.js             # Transaction giữ chỗ 15 phút & tính chỗ trống
-│   │   ├── user.model.js                # Quản lý tài khoản & băm mật khẩu
-│   │   ├── custom-tour.model.js         # Yêu cầu tour thiết kế riêng
-│   │   └── blog.model.js                # Blog trải nghiệm & cẩm nang du lịch
+│   ├── config/                          # Biến môi trường (.env) & Interactive Transaction Mutex Lock
+│   ├── middlewares/                     # Xác thực JWT HS256 (RFC 7519), RBAC 5 vai trò & Rate Limiter
+│   ├── models/                          # Prisma Schema (11 bảng Supabase) & Tầng truy xuất dữ liệu
 │   ├── services/
-│   │   ├── booking.service.js           # Giải thuật đếm chỗ, giữ chỗ 15p & Auto-Release
+│   │   ├── rag-knowledge.service.js     # Kho tri thức Vector/TF-IDF Bi-gram tiếng Việt (Tour, Trạm dừng, BR-03, Blog, FAQ)
+│   │   ├── chatbot-tools.service.js     # 7 Công cụ AI nội bộ (Tool Calling) kèm PII Masking
+│   │   ├── chatbot.service.js           # Điều phối Gemini/Claude API (SLA <= 5s), Guardrails & 35 kịch bản AI
+│   │   ├── supabase-sync.service.js     # Đồng bộ không phá hủy 11 bảng với Supabase PostgreSQL
+│   │   ├── audit-log.service.js         # Nhật ký truy vết bất biến nối chuỗi băm SHA-256
+│   │   ├── openapi.service.js           # Tài liệu OpenAPI 3.0.3 & giao diện Swagger UI (/api/docs)
+│   │   ├── booking.service.js           # Giải thuật tính chỗ, giữ chỗ 15 phút & Auto-Release
 │   │   ├── payment.service.js           # Xác thực HMAC SHA256 & Webhook Idempotent
 │   │   ├── refund.service.js            # Chính sách hoàn tiền BR-03 (>15d, 8-15d, 3-7d, <3d)
-│   │   ├── guide.service.js             # Phát hiện xung đột lịch trình HDV
-│   │   ├── chatbot.service.js           # Bộ đánh giá & điều phối 20 kịch bản Chatbot AI
-│   │   └── email.service.js             # Ghi nhận & gửi email xác nhận / hoàn tiền
-│   ├── controllers/
-│   │   ├── tour.controller.js
-│   │   ├── booking.controller.js
-│   │   ├── payment.controller.js
-│   │   ├── guide.controller.js
-│   │   ├── report.controller.js
-│   │   ├── chatbot.controller.js
-│   │   ├── custom-tour.controller.js
-│   │   └── blog.controller.js
-│   ├── views/chatbot/MayAIChatView.tsx  # Component React + Motion.dev tham chiếu
-│   ├── seed/seed.js                     # Nạp dữ liệu mẫu Mây Travel (8 tour, 10 lịch, 4 HDV, Blog)
-│   └── server.js                        # Máy chủ HTTP API + Static Views + Cron nhả chỗ 30s
+│   │   └── guide.service.js             # Phát hiện xung đột lịch trình HDV
+│   ├── controllers/                     # Bộ điều phối REST API (Tour, Booking, Payment, Guide, Report, Chatbot, Blog, CustomTour)
+│   ├── seed/
+│   │   ├── seed.js                      # Dữ liệu mẫu chuẩn Mây Travel
+│   │   └── supabase-sync.js             # Script CLI đồng bộ toàn bộ 11 bảng lên Supabase Cloud
+│   └── server.js                        # Máy chủ HTTP API + Static Portals + Cron nhả chỗ 30s
 └── tests/
-    ├── test-runner.js                   # 38 bài kiểm thử Unit + 20 kịch bản Chatbot AI
-    └── integration/mvc-e2e.test.js      # 21 bài kiểm thử tích hợp E2E (AC-01 -> AC-12)
+    ├── test-runner.js                   # Kiểm thử Unit + 35 kịch bản Mây AI + Vector RAG + JWT/Audit
+    └── integration/mvc-e2e.test.js      # Kiểm thử tích hợp E2E toàn diện AC-01 -> AC-20 (gồm 20 request đặt chỗ đồng thời)
 ```
 
 ---
 
-## 2. Hướng Dẫn Chạy Ứng Dụng & Kiểm Thử
+## 2. Hướng Dẫn Kết Nối Supabase, Chạy Ứng Dụng & Kiểm Thử
 
-### Khởi động Web Server
+### Bước 1: Cấu hình `.env` & Cài đặt thư viện
 ```powershell
-& "d:\Normals\.tools\node\node.exe" src/server.js
+Copy-Item .env.example .env
+npm.cmd install
+npx.cmd prisma generate --schema=src/models/prisma/schema.prisma
 ```
-Sau đó mở trình duyệt tại **`http://localhost:3000`**.
 
-### Chạy Bộ Kiểm Thử Tự Động
-1. Kiểm thử Unit Logic & 20 kịch bản Chatbot AI:
-   ```powershell
-   & "d:\Normals\.tools\node\node.exe" tests/test-runner.js
-   ```
-2. Kiểm thử Tích hợp E2E toàn bộ luồng MVC:
-   ```powershell
-   & "d:\Normals\.tools\node\node.exe" tests/integration/mvc-e2e.test.js
-   ```
+### Bước 2: Đồng bộ toàn bộ 11 bảng dữ liệu lên Supabase Cloud
+```powershell
+npm.cmd run db:sync
+```
+
+### Bước 3: Khởi động Web Server
+```powershell
+node src/server.js
+```
+Các đường dẫn truy cập:
+- **Cổng Khách hàng & Mây AI**: `http://localhost:3000/`
+- **Cổng Quản trị & Điều hành**: `http://localhost:3000/admin`
+- **Cổng Hướng dẫn viên**: `http://localhost:3000/guide`
+- **Tài liệu REST API (Swagger OpenAPI 3.0)**: `http://localhost:3000/api/docs`
+- **Giám sát sức khỏe hệ thống & Supabase**: `http://localhost:3000/api/health`
+
+### Bước 4: Chạy Bộ Kiểm Thử Tự Động
+```powershell
+npm.cmd test
+```
+- `node tests/test-runner.js`: Kiểm thử Unit Logic, Vector RAG, Bảo mật JWT HS256/Audit Log & **35 kịch bản Mây AI** (đạt 100% >= 80%).
+- `node tests/integration/mvc-e2e.test.js`: Kiểm thử tích hợp E2E toàn bộ luồng `AC-01` -> `AC-20` (bao gồm kiểm thử chịu tải **20 yêu cầu đặt chỗ đồng thời** đạt 0 Overbooking).
 
 ---
-
-## 2. Đường Dẫn 3 Cổng Đăng Nhập Riêng Biệt & Phân Quyền (RBAC)
-
-1. **Cổng Khách Hàng (`http://localhost:3000/`)**:
-   - Khách chưa đăng nhập: Xem tour, lọc, đọc blog cẩm nang, chat tư vấn với **Mây AI**.
-   - Khách đã đăng nhập (`CUSTOMER`): Đặt tour, giữ chỗ 15 phút, thanh toán cọc 30% & quyết toán 70%, xem/huỷ đơn của mình, gửi yêu cầu tour riêng.
-2. **Cổng Quản Trị & Điều Hành (`http://localhost:3000/admin`)**:
-   - Chỉ chấp nhận `ADMIN` hoặc `OPERATOR`.
-   - `OPERATOR`: Quản lý tour, lịch khởi hành, đặt tour, phân công HDV, tour riêng, blog, báo cáo.
-   - `ADMIN`: Toàn quyền + tab **09 Tài khoản & phân quyền** (tạo/phân quyền người dùng).
-3. **Cổng Hướng Dẫn Viên (`http://localhost:3000/guide`)**:
-   - Chỉ chấp nhận `GUIDE`. Xem lịch dẫn đoàn của chính mình và điểm danh hành khách tại điểm đón.
 
 ## 3. Tài Khoản Dùng Thử (Demo Accounts)
 

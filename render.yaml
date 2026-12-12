@@ -1,0 +1,24 @@
+# =========================================================================
+# Render Cloud Blueprint — Triển khai 1-click kèm SSL tự động (TOUR-12 - Cường)
+# =========================================================================
+services:
+  - type: web
+    name: may-travel-tour-chatbot-ai
+    runtime: node
+    plan: starter
+    buildCommand: npm install && npx prisma generate --schema=src/models/prisma/schema.prisma
+    startCommand: node src/server.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 3000
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: WEBHOOK_SECRET
+        generateValue: true
+      - key: GEMINI_API_KEY
+        sync: false

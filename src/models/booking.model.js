@@ -5,6 +5,7 @@
 const db = require('../config/database');
 const { calculateAvailableSeats, processSeatReservation, isHoldExpired, BookingStatus } = require('../services/booking.service');
 const { calculateRefund } = require('../services/refund.service');
+const SupabaseSync = require('../services/supabase-sync.service');
 
 function getPaidAmount(booking) {
   if (booking.status === BookingStatus.PAID_FULL) return booking.totalAmount || 0;
@@ -371,18 +372,22 @@ const BookingModel = {
         : `Chạy thẳng không ghé trạm · ${vehicleInfo.stationName} → ${vehicleInfo.dropoffStation}`;
 
       store.data.notifications = store.data.notifications || [];
-      store.data.notifications.unshift(
-        BookingModel.buildNotification({
-          userId: data.userId || null,
-          userEmail: data.contactEmail || '',
-          bookingId: newBooking.id,
-          bookingCode: newBooking.bookingCode,
-          type: 'BOOKING_HOLD',
-          title: `Đã giữ ${requestedSeats} chỗ (${seatNumbers.join(', ')}) · ${tour?.name || departure.code}`,
-          message: `${vehicleInfo.vehicleTypeLabel} · ${vehicleInfo.vehicleName} (${vehicleInfo.vehicleCode}) · Ghế ${seatNumbers.join(', ')} · ${routeSummary} · Dự kiến đến ${vehicleInfo.estimatedArrivalTime}. Hoàn tất cọc trong 15 phút để xuất vé.`,
-          createdAt: now.toISOString()
-        })
-      );
+      const holdNotif = BookingModel.buildNotification({
+        userId: data.userId || null,
+        userEmail: data.contactEmail || '',
+        bookingId: newBooking.id,
+        bookingCode: newBooking.bookingCode,
+        type: 'BOOKING_HOLD',
+        title: `Đã giữ ${requestedSeats} chỗ (${seatNumbers.join(', ')}) · ${tour?.name || departure.code}`,
+        message: `${vehicleInfo.vehicleTypeLabel} · ${vehicleInfo.vehicleName} (${vehicleInfo.vehicleCode}) · Ghế ${seatNumbers.join(', ')} · ${routeSummary} · Dự kiến đến ${vehicleInfo.estimatedArrivalTime}. Hoàn tất cọc trong 15 phút để xuất vé.`,
+        createdAt: now.toISOString()
+      });
+      store.data.notifications.unshift(holdNotif);
+
+      SupabaseSync.fireAndForget(async () => {
+        await SupabaseSync.upsertBooking(newBooking);
+        await SupabaseSync.upsertNotification(holdNotif);
+      }, 'Supabase Hold Booking');
 
       return newBooking;
     });
@@ -409,6 +414,7 @@ const BookingModel = {
     const entry = BookingModel.buildNotification(payload);
     db.data.notifications.unshift(entry);
     db.save();
+    SupabaseSync.fireAndForget(() => SupabaseSync.upsertNotification(entry), 'Supabase Add Notification');
     return entry;
   },
 
@@ -430,6 +436,7 @@ const BookingModel = {
     db.load();
     const isStaff = user?.role === 'ADMIN' || user?.role === 'OPERATOR';
     let updated = 0;
+    const touched = [];
     for (const n of db.data.notifications || []) {
       const owns =
         isStaff ||
@@ -440,10 +447,18 @@ const BookingModel = {
         if (!n.read) {
           n.read = true;
           updated++;
+          touched.push(n);
         }
       }
     }
-    if (updated > 0) db.save();
+    if (updated > 0) {
+      db.save();
+      SupabaseSync.fireAndForget(async () => {
+        for (const item of touched) {
+          await SupabaseSync.upsertNotification(item);
+        }
+      }, 'Supabase Read Notifications');
+    }
     return updated;
   },
 
@@ -454,6 +469,7 @@ const BookingModel = {
       booking.status = newStatus;
       booking.updatedAt = new Date().toISOString();
       db.save();
+      SupabaseSync.fireAndForget(() => SupabaseSync.upsertBooking(booking), 'Supabase Booking Status');
     }
     return booking;
   }

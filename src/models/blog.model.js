@@ -3,6 +3,7 @@
  */
 
 const db = require('../config/database');
+const SupabaseSync = require('../services/supabase-sync.service');
 
 const BlogModel = {
   findAll(filters = {}) {
@@ -68,6 +69,7 @@ const BlogModel = {
 
     db.data.blogPosts.unshift(newPost);
     db.save();
+    SupabaseSync.fireAndForget(() => SupabaseSync.upsertBlogPost(newPost, data.authorId || 'usr-operator-01'), 'Supabase Blog Create');
     return newPost;
   },
 
@@ -77,6 +79,7 @@ const BlogModel = {
     if (!post) return null;
     post.status = status;
     db.save();
+    SupabaseSync.fireAndForget(() => SupabaseSync.upsertBlogPost(post, post.authorId || 'usr-operator-01'), 'Supabase Blog Status');
     return post;
   }
 };

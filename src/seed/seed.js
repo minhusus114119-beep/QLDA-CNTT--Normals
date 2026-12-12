@@ -63,6 +63,16 @@ function runSeed() {
       createdAt: new Date().toISOString()
     },
     {
+      id: 'usr-guide-04',
+      email: 'khanhlinh@maytravel.vn',
+      passwordHash: hash('guide123'),
+      fullName: 'Nguyễn Khánh Linh',
+      phone: '0908889999',
+      role: 'GUIDE',
+      guideId: 'guide-04',
+      createdAt: new Date().toISOString()
+    },
+    {
       id: 'usr-customer-01',
       email: 'minhanh@email.com',
       passwordHash: hash('customer123'),
@@ -1206,12 +1216,12 @@ function runSeed() {
     }
   ];
 
-  // 10. Chính sách hoàn tiền
+  // 10. Chính sách hoàn tiền (BR-03)
   db.data.refundPolicies = [
-    { minDaysBeforeDeparture: 16, maxDaysBeforeDeparture: 999, refundPercentage: 100, description: 'Hủy trước trên 15 ngày: Hoàn 100% trừ phí cổng' },
-    { minDaysBeforeDeparture: 8, maxDaysBeforeDeparture: 15, refundPercentage: 70, description: 'Hủy từ 8 đến 15 ngày trước ngày đi: Hoàn 70%' },
-    { minDaysBeforeDeparture: 3, maxDaysBeforeDeparture: 7, refundPercentage: 30, description: 'Hủy từ 3 đến 7 ngày trước ngày đi: Hoàn 30%' },
-    { minDaysBeforeDeparture: 0, maxDaysBeforeDeparture: 2, refundPercentage: 0, description: 'Hủy dưới 3 ngày hoặc không đến: Không hoàn lại tiền' }
+    { id: 'rp-gt15', minDaysBeforeDeparture: 16, maxDaysBeforeDeparture: 999, refundPercentage: 100, description: 'Hủy trước trên 15 ngày: Hoàn 100% trừ phí cổng' },
+    { id: 'rp-8to15', minDaysBeforeDeparture: 8, maxDaysBeforeDeparture: 15, refundPercentage: 70, description: 'Hủy từ 8 đến 15 ngày trước ngày đi: Hoàn 70%' },
+    { id: 'rp-3to7', minDaysBeforeDeparture: 3, maxDaysBeforeDeparture: 7, refundPercentage: 30, description: 'Hủy từ 3 đến 7 ngày trước ngày đi: Hoàn 30%' },
+    { id: 'rp-lt3', minDaysBeforeDeparture: 0, maxDaysBeforeDeparture: 2, refundPercentage: 0, description: 'Hủy dưới 3 ngày hoặc không đến: Không hoàn lại tiền' }
   ];
 
   db.save();

@@ -4,6 +4,7 @@
 
 const db = require('../config/database');
 const { checkGuideScheduleConflict } = require('../services/guide.service');
+const SupabaseSync = require('../services/supabase-sync.service');
 
 const GuideController = {
   list(req, res) {
@@ -73,6 +74,7 @@ const GuideController = {
       };
       db.data.guideAssignments.push(newAssign);
       db.save();
+      SupabaseSync.fireAndForget(() => SupabaseSync.upsertGuideAssignment(newAssign), 'Supabase Guide Assign');
 
       return res.status(201).json({
         status: 'success',

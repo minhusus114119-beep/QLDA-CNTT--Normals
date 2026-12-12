@@ -543,6 +543,21 @@ sequenceDiagram
   - Dùng Leaflet + OpenStreetMap (miễn phí, không cần API key Google Maps, khắc phục lỗi tile xám bằng `invalidateSize()`).
   - Hỗ trợ `navigator.geolocation` hiển thị marker **Vị trí của bạn** cùng **Điểm đến kết thúc**, vẽ các đoạn `trafficSegments` cố định theo 3 màu (`#16A34A` xanh, `#F59E0B` vàng, `#EF4444` đỏ) trên cả Leaflet và SVG fallback.
 
+### 4.11. Kiến Trúc AI LLM API-First (8 Tools Function Calling), Tự Động Tìm Chuyến Xe Tốt Nhất & Kho Vector RAG (`TOUR-5`, `TOUR-9`)
+- **`src/services/llm-client.service.js`**: Động cơ gọi AI LLM API thực thụ (hỗ trợ Gemini API, Groq/OpenAI API, Claude API) với vòng lặp Function Calling tối đa 3 lượt/tin nhắn và lưu trữ lịch sử đoạn chat nhiều lượt theo `session_id`.
+- **`src/services/trip-optimizer.service.js`**: Giải thuật chấm điểm thang 100 tự động tìm và xếp hạng những chuyến xe tốt nhất (`GET /api/trips/best` & Tool `find_best_vehicle_trips`) kết hợp tự động chọn cụm ghế đẹp liền kề còn trống trên sơ đồ xe.
+- **`src/services/rag-knowledge.service.js` & `src/services/chatbot-tools.service.js`**: Kho Vector TF-IDF Bi-gram tiếng Việt (41+ chunks) và 8 công cụ nội bộ có PII Masking.
+- **`src/controllers/chatbot.controller.js` & `public/app.js` / `public/admin.js`**: Ưu tiên chạy `LIVE_LLM_API` khi có khóa API, hiển thị thẻ đề xuất Chuyến xe tốt nhất ngay trong khung chat AI (1 chạm mở form giữ ghế đã tích sẵn ghế đẹp) và hỗ trợ kích hoạt nhanh API Key trên `/admin`.
+
+### 4.12. Bảo Mật JWT HS256 (RFC 7519), Nhật Ký Truy Vết Chuỗi Băm & Tài Liệu OpenAPI 3.0
+- **`src/middlewares/auth.middleware.js`**: Ký và xác thực JWT `header.payload.signature` bằng HMAC-SHA256 (`JWT_SECRET`) với so sánh hằng thời gian `crypto.timingSafeEqual` và kiểm tra hạn `exp`.
+- **`src/services/audit-log.service.js`**: Ghi nhật ký thao tác hệ thống theo chuỗi băm liên kết SHA-256 (`prevHash` → `entryHash`) kèm `verifyIntegrity()` và `maskPII()`.
+- **`src/services/openapi.service.js`**: Xuất đặc tả OpenAPI 3.0.3 tại `GET /api/openapi.json` và giao diện Swagger UI tương tác tại `GET /api/docs`.
+
+### 4.13. Đồng Bộ Toàn Diện 11 Bảng Supabase Cloud & Hạ Tầng DevOps / SSL (`TOUR-12`)
+- **`src/services/supabase-sync.service.js` & `src/seed/supabase-sync.js`**: Đồng bộ không phá hủy (non-destructive upsert) toàn bộ 11 thực thể Prisma (`User`, `Tour`, `Departure`, `Booking`, `Payment`, `Notification`, `GuideProfile`, `GuideAssignment`, `CustomTourRequest`, `BlogPost`, `RefundPolicy`) lên Supabase PostgreSQL Cloud, đồng thời tự động write-through khi phát sinh giao dịch mới.
+- **DevOps & Cloud**: Cung cấp `Dockerfile` (Node 20 Alpine + Prisma + `HEALTHCHECK /api/health`), `docker-compose.yml`, cấu hình Nginx Reverse Proxy SSL/TLS 1.2 & 1.3 (`deploy/nginx/ssl-default.conf`) và `render.yaml`.
+
 ---
 
 ## 5. Quản Lý Lỗi & Xử Lý Trường Hợp Biên (Error Handling & Edge Cases)

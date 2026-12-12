@@ -2732,16 +2732,114 @@ function startCountdownTimer(expiresIso, elementId) {
 }
 
 // =========================================================================
-// FLOATING MÂY AI SHEET (Page 21)
+// FLOATING MÂY AI SHEET (Page 21) + BEST VEHICLE TRIP CARDS
 // =========================================================================
+function formatAiChatText(raw = '') {
+  return String(raw || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\n/g, '<br>');
+}
+
+function renderBestTripCardsHtml(bestTrips = [], fromFloating = false) {
+  if (!Array.isArray(bestTrips) || bestTrips.length === 0) return '';
+  return `
+    <div class="mt-2.5 space-y-2.5">
+      <div class="text-[10px] font-extrabold tracking-wider text-[#0066E6] uppercase flex items-center gap-1.5">
+        <i class="fa-solid fa-bus"></i> ĐỀ XUẤT CHUYẾN XE TỐT NHẤT (CHẤM ĐIỂM TỰ ĐỘNG)
+      </div>
+      ${bestTrips.map(bt => {
+        const seatsCsv = (bt.recommendedSeats || []).join(',');
+        const trafficColor = bt.trafficSummary?.statusLevel === 'CLEAR'
+          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+          : 'bg-amber-50 text-amber-700 border-amber-200';
+        return `
+          <div class="may-card overflow-hidden border ${bt.rank === 1 ? 'border-[#0066E6] ring-1 ring-[#0066E6]/30' : 'border-slate-200'}">
+            <div class="px-3.5 py-2 ${bt.rank === 1 ? 'bg-[#08243E] text-white' : 'bg-slate-100 text-slate-800'} flex items-center justify-between text-[11px] font-bold">
+              <span>#${bt.rank} · ${bt.badge || 'CHUYẾN XE TỐI ƯU'}</span>
+              <span class="px-2 py-0.5 rounded-full ${bt.rank === 1 ? 'bg-emerald-500 text-white' : 'bg-white text-slate-800'}">${bt.matchScore}/100 điểm</span>
+            </div>
+            <div class="p-3.5 text-xs space-y-2">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <div class="font-extrabold text-sm text-slate-900">${bt.tourName}</div>
+                  <div class="text-slate-600 font-semibold mt-0.5"><i class="fa-solid fa-van-shuttle text-[#0066E6] mr-1"></i>${bt.vehicleName} <span class="text-slate-400">(${bt.vehicleCode})</span></div>
+                </div>
+                <div class="text-right flex-shrink-0">
+                  <div class="font-extrabold text-sm text-[#0066E6]">${fmtVND(bt.adultPrice)}</div>
+                  <div class="text-[10px] text-slate-400">/ hành khách</div>
+                </div>
+              </div>
+
+              <div class="bg-slate-50 rounded-xl p-2.5 space-y-1 text-[11px] text-slate-700">
+                <div><i class="fa-regular fa-calendar mr-1.5 text-slate-400"></i><strong>${fmtDate(bt.departureDate)}</strong> · Xuất phát <strong>${bt.departureTime}</strong> → Đến <strong>${bt.estimatedArrivalTime}</strong></div>
+                <div><i class="fa-solid fa-location-dot mr-1.5 text-slate-400"></i>${bt.stationName} → ${bt.dropoffStation}</div>
+                <div class="flex flex-wrap items-center gap-1.5 pt-1">
+                  <span class="px-2 py-0.5 rounded-lg border text-[10px] font-semibold ${trafficColor}"><i class="fa-solid fa-road mr-1"></i>${bt.trafficSummary?.statusBadge || 'Thông thoáng'}</span>
+                  ${seatsCsv ? `<span class="px-2 py-0.5 rounded-lg bg-[#EAF2FE] text-[#0066E6] text-[10px] font-bold"><i class="fa-solid fa-couch mr-1"></i>Ghế đẹp trống: ${seatsCsv.replace(/,/g, ', ')}</span>` : ''}
+                  <span class="px-2 py-0.5 rounded-lg bg-slate-200/70 text-slate-700 text-[10px] font-semibold">Còn ${bt.availableSeats}/${bt.maxSeats} chỗ</span>
+                </div>
+              </div>
+
+              <ul class="space-y-1 text-[11px] text-slate-600">
+                ${(bt.reasons || []).slice(0, 3).map(r => `<li class="flex items-start gap-1.5"><i class="fa-solid fa-circle-check text-emerald-600 mt-0.5"></i><span>${r}</span></li>`).join('')}
+              </ul>
+
+              <button onclick="bookBestTripDirectly('${bt.tourId}', '${bt.departureId}', '${bt.vehicleType}', '${seatsCsv}', ${bt.requestedGuests || 2}, ${fromFloating})" class="may-btn-dark w-full py-2.5 text-xs">
+                Chọn chuyến xe này ${seatsCsv ? `&amp; Giữ ghế ${seatsCsv.replace(/,/g, ', ')}` : ''} →
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('')}
+    </div>
+  `;
+}
+
+async function bookBestTripDirectly(tourId, departureId, vehicleType, seatsCsv, guestsCount = 2, fromFloating = false) {
+  try {
+    const res = await fetch(`/api/tours/${tourId}`);
+    const json = await res.json();
+    if (!res.ok || !json.data) return;
+
+    const tour = json.data;
+    const dep = (tour.departures || []).find(d => d.id === departureId) || tour.departures?.[0];
+    if (!dep) return;
+
+    state.selectedTour = tour;
+    state.selectedDeparture = dep;
+    state.bookingDraft.adults = Math.max(1, Number(guestsCount) || 2);
+    state.bookingDraft.children = 0;
+    state.bookingDraft.vehicleType = vehicleType || 'COACH_SLEEPER';
+    state.bookingDraft.seatMapData = null;
+    state.bookingDraft.selectedSeats = seatsCsv ? seatsCsv.split(',').map(s => s.trim()).filter(Boolean) : [];
+
+    if (fromFloating) closeFloatingMayAI();
+    switchAppMode('customer');
+    navigateCustomer('booking_info');
+  } catch (e) {
+    console.error('Lỗi mở đặt chuyến xe tốt nhất:', e);
+  }
+}
+
 function openFloatingMayAI() {
+  if (!state.floatingSessionId) {
+    state.floatingSessionId = 'floating-' + Date.now();
+  }
   document.getElementById('floating-mayai-overlay').classList.remove('hidden');
   const box = document.getElementById('floating-chat-messages');
   if (box.innerHTML.trim() === '') {
     box.innerHTML = `
-      <div class="text-[11px] text-center text-slate-400 uppercase my-1">HÔM NAY</div>
-      <div class="bg-white p-3.5 rounded-2xl border border-slate-200 text-slate-800 max-w-[85%] leading-relaxed">
-        Chào bạn! Bạn muốn đi đâu? Mây có thể gợi ý tour theo ngân sách và kiểm tra lịch còn chỗ cho bạn.
+      <div class="text-[11px] text-center text-slate-400 uppercase my-1">TRỢ LÝ A.I TRỰC TUYẾN 24/7</div>
+      <div class="bg-white p-3.5 rounded-2xl border border-slate-200 text-slate-800 max-w-[90%] leading-relaxed">
+        Chào bạn! Mây AI có thể <strong>tự động chấm điểm tìm chuyến xe tốt nhất</strong> (ít kẹt xe, ghế đẹp tầng 1, giá tối ưu) hoặc tư vấn tour theo ngân sách cho bạn.
+      </div>
+      <div class="flex flex-wrap gap-1.5">
+        <button onclick="sendFloatingChat('Tìm chuyến xe tốt nhất cho 2 người')" class="may-chip text-xs">🚌 Tìm chuyến xe tốt nhất</button>
+        <button onclick="sendFloatingChat('Chuyến xe Nha Trang nào tốt nhất, ít kẹt xe?')" class="may-chip text-xs">🌊 Xe đi Nha Trang tốt nhất</button>
+        <button onclick="sendFloatingChat('Đà Lạt 3N2Đ dưới 4 triệu cho 2 người')" class="may-chip text-xs">🌲 Đà Lạt dưới 4tr</button>
       </div>
     `;
   }
@@ -2751,23 +2849,39 @@ function closeFloatingMayAI() {
   document.getElementById('floating-mayai-overlay').classList.add('hidden');
 }
 
-async function sendFloatingChat() {
+async function sendFloatingChat(overrideMsg = null) {
   const input = document.getElementById('floating-chat-input');
-  const text = input.value.trim();
+  const text = (overrideMsg || input.value).trim();
   if (!text) return;
-  input.value = '';
+  if (!overrideMsg) input.value = '';
+  if (!state.floatingSessionId) state.floatingSessionId = 'floating-' + Date.now();
+
   const box = document.getElementById('floating-chat-messages');
-  box.innerHTML += `<div class="flex justify-end"><div class="bg-slate-200 text-slate-900 p-3 rounded-2xl rounded-tr-none max-w-[85%]">${text}</div></div>`;
+  box.innerHTML += `<div class="flex justify-end"><div class="bg-slate-900 text-white p-3 rounded-2xl rounded-tr-none max-w-[85%] text-xs leading-relaxed">${formatAiChatText(text)}</div></div>`;
+
+  const typingId = 'typing-' + Date.now();
+  box.innerHTML += `<div id="${typingId}" class="bg-white p-3 rounded-2xl border border-slate-200 text-slate-500 text-xs max-w-[80%] animate-pulse"><i class="fa-solid fa-sparkles text-[#0066E6] mr-1.5"></i>Mây AI đang phân tích lịch xe &amp; dữ liệu tour...</div>`;
   box.scrollTop = box.scrollHeight;
+
+  const headers = { 'Content-Type': 'application/json' };
+  if (state.authToken) headers['Authorization'] = `Bearer ${state.authToken}`;
 
   const res = await fetch('/api/chatbot/message', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message: text, session_id: 'floating' })
+    headers,
+    body: JSON.stringify({ message: text, session_id: state.floatingSessionId })
   });
   const data = await res.json();
+  const typingEl = document.getElementById(typingId);
+  if (typingEl) typingEl.remove();
+
   const d = data.data || {};
-  let cardsHtml = (d.suggested_tours || []).map(t => `
+  const modeBadge = d.ai_mode === 'LIVE_LLM_API'
+    ? `<div class="text-[10px] font-bold text-emerald-600 mb-1"><i class="fa-solid fa-bolt mr-1"></i>AI API Live (${d.llm_provider} · ${d.llm_model})</div>`
+    : `<div class="text-[10px] font-semibold text-sky-600 mb-1"><i class="fa-solid fa-database mr-1"></i>Mây AI · Vector RAG &amp; Trip Optimizer</div>`;
+
+  const bestTripsHtml = renderBestTripCardsHtml(d.best_trips || [], true);
+  const cardsHtml = (!d.best_trips?.length ? (d.suggested_tours || []) : []).map(t => `
     <div class="may-card overflow-hidden mt-2">
       <img src="${t.featuredImage}" class="w-full h-28 object-cover">
       <div class="p-3">
@@ -2778,7 +2892,11 @@ async function sendFloatingChat() {
     </div>
   `).join('');
 
-  box.innerHTML += `<div class="bg-white p-3.5 rounded-2xl border border-slate-200 text-slate-800 max-w-[90%]">${d.reply}${cardsHtml}</div>`;
+  const qrHtml = (d.quick_replies || []).length > 0
+    ? `<div class="flex flex-wrap gap-1.5 mt-2.5">${d.quick_replies.map(qr => `<button onclick="sendFloatingChat('${qr.replace(/'/g, "\\'")}')" class="may-chip text-[11px]">${qr}</button>`).join('')}</div>`
+    : '';
+
+  box.innerHTML += `<div class="bg-white p-3.5 rounded-2xl border border-slate-200 text-slate-800 max-w-[94%] leading-relaxed">${modeBadge}<div>${formatAiChatText(d.reply || data.message || '')}</div>${bestTripsHtml}${cardsHtml}${qrHtml}</div>`;
   box.scrollTop = box.scrollHeight;
 }
 
@@ -2828,8 +2946,9 @@ function renderMayAIScreen() {
         <h3 class="font-bold text-base text-slate-900 mb-3">Bạn muốn đi đâu tiếp theo?</h3>
         <div class="space-y-2.5 mb-3">
           ${[
+            ['fa-bus', 'Tìm chuyến xe tốt nhất cho tôi'],
             ['fa-mountain', 'Đà Lạt 3N2Đ, dưới 4 triệu/người'],
-            ['fa-umbrella-beach', 'Đi biển cuối tuần cho 2 người'],
+            ['fa-umbrella-beach', 'Chuyến xe đi Nha Trang ít kẹt xe nhất cho 2 người'],
             ['fa-compass', 'Tìm tour phù hợp với tôi']
           ].map(([icon, txt]) => `
             <button onclick="sendMayAIMessage('${txt}')" class="may-card w-full p-3.5 flex items-center justify-between text-left hover:border-slate-300 transition">
@@ -3028,18 +3147,25 @@ function renderMayAIScreen() {
 
 function renderMayAIMessageBubble(m) {
   if (m.role === 'user') {
-    return `<div class="flex justify-end"><div class="bg-slate-300/80 text-slate-900 text-sm p-3.5 rounded-2xl rounded-tr-none max-w-[85%]">${m.text}</div></div>`;
+    return `<div class="flex justify-end"><div class="bg-slate-900 text-white text-sm p-3.5 rounded-2xl rounded-tr-none max-w-[85%]">${formatAiChatText(m.text)}</div></div>`;
   }
+  if (m.isTyping) {
+    return `<div class="may-card p-3.5 text-xs text-slate-500 max-w-[85%] animate-pulse"><i class="fa-solid fa-cloud text-[#0066E6] mr-1.5"></i>Mây AI đang gọi công cụ phân tích chuyến xe &amp; chỗ trống thời gian thực...</div>`;
+  }
+
+  const aiBadge = m.aiMode === 'LIVE_LLM_API'
+    ? `<div class="text-[10px] font-bold text-emerald-600 mb-1"><i class="fa-solid fa-bolt mr-1"></i>AI API Live (${m.llmProvider} · ${m.llmModel})</div>`
+    : `<div class="text-[10px] font-semibold text-sky-600 mb-1"><i class="fa-solid fa-microchip mr-1"></i>Mây AI · Vector RAG${m.toolCalled ? ` · Tool: ${m.toolCalled}` : ''}</div>`;
 
   let html = '';
   // Trip Plan Card (Page 2)
-  if (m.tripPlan && !m.tours?.length && !m.noMatch) {
+  if (m.tripPlan && !m.tours?.length && !m.bestTrips?.length && !m.noMatch) {
     html += `
       <div class="may-card p-4 text-xs space-y-1.5 my-2">
         <div class="text-[10px] font-bold tracking-wider text-slate-400 uppercase mb-1">CHUYẾN ĐI BẠN ĐANG LÊN KẾ HOẠCH</div>
         <div class="flex justify-between"><span class="text-slate-500">Điểm đến</span><strong>${m.tripPlan.destination || '—'}</strong></div>
         <div class="flex justify-between"><span class="text-slate-500">Thời gian</span><strong>${m.tripPlan.month || 'Linh hoạt'} · ${m.tripPlan.durationDays || 3}N${(m.tripPlan.durationDays || 3) - 1}Đ</strong></div>
-        <div class="flex justify-between"><span class="text-slate-500">Ngân sách</span><strong>Tối đa ${fmtVND(m.tripPlan.budgetMax)}/người</strong></div>
+        <div class="flex justify-between"><span class="text-slate-500">Ngân sách</span><strong>${m.tripPlan.budgetMax ? 'Tối đa ' + fmtVND(m.tripPlan.budgetMax) + '/người' : 'Linh hoạt'}</strong></div>
       </div>
     `;
   }
@@ -3050,18 +3176,23 @@ function renderMayAIMessageBubble(m) {
       <div class="may-card p-5 text-center my-2">
         <div class="w-10 h-10 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center mx-auto mb-2"><i class="fa-solid fa-magnifying-glass"></i></div>
         <h3 class="font-bold text-lg text-slate-900 mb-1">Chưa có tour phù hợp</h3>
-        <p class="text-xs text-slate-500 mb-3">Mây chưa tìm được tour đúng ngày và trong ngân sách bạn chọn. Mình thử điều chỉnh một chút nhé.</p>
+        <p class="text-xs text-slate-500 mb-3">${formatAiChatText(m.text || 'Mây chưa tìm được tour đúng ngày và trong ngân sách bạn chọn.')}</p>
         <div class="bg-slate-50 rounded-xl p-3 text-xs text-slate-700 mb-2">
-          <strong>${m.tripPlan?.destination || 'Đà Lạt'} · ${m.tripPlan?.durationDays || 3}N2Đ</strong><br>
-          ${m.tripPlan?.adults || 4} người lớn · Dưới ${fmtVND(m.tripPlan?.budgetMax)}/người
+          <strong>${m.tripPlan?.destination || 'Điểm đến'} · ${m.tripPlan?.durationDays || 3}N2Đ</strong><br>
+          ${m.tripPlan?.adults || 2} người lớn · ${m.tripPlan?.budgetMax ? 'Dưới ' + fmtVND(m.tripPlan.budgetMax) + '/người' : 'Đang lọc lịch'}
         </div>
       </div>
     `;
   }
 
+  // Best Vehicle Trips Cards (Tự động chấm điểm chuyến xe tốt nhất)
+  if (m.bestTrips && m.bestTrips.length > 0) {
+    html += `<div class="may-card p-3.5 text-sm text-slate-800 max-w-[95%] mb-2">${aiBadge}${formatAiChatText(m.text)}</div>`;
+    html += renderBestTripCardsHtml(m.bestTrips, false);
+  }
   // Matching Tours (Page 3)
-  if (m.tours && m.tours.length > 0) {
-    html += `<div class="font-bold text-base text-slate-900 mt-1 mb-2">${m.text}</div>`;
+  else if (m.tours && m.tours.length > 0) {
+    html += `<div class="may-card p-3.5 text-sm text-slate-800 max-w-[95%] mb-2">${aiBadge}${formatAiChatText(m.text)}</div>`;
     html += m.tours.map(t => `
       <div class="may-card overflow-hidden mb-3">
         <img src="${t.featuredImage}" class="w-full h-36 object-cover">
@@ -3077,7 +3208,7 @@ function renderMayAIMessageBubble(m) {
       </div>
     `).join('');
   } else if (!m.noMatch) {
-    html = `<div class="may-card p-3.5 text-sm text-slate-800 max-w-[90%]">${m.text}</div>` + html;
+    html = `<div class="may-card p-3.5 text-sm text-slate-800 max-w-[92%] leading-relaxed">${aiBadge}${formatAiChatText(m.text)}</div>` + html;
   }
 
   // Quick Replies
@@ -3085,7 +3216,7 @@ function renderMayAIMessageBubble(m) {
     html += `
       <div class="flex flex-wrap gap-2 mt-2">
         ${m.quickReplies.map(qr => `
-          <button onclick="handleMayAIQuickReply('${qr}')" class="may-chip text-xs">${qr}</button>
+          <button onclick="handleMayAIQuickReply('${qr.replace(/'/g, "\\'")}')" class="may-chip text-xs">${qr}</button>
         `).join('')}
       </div>
     `;
@@ -3101,14 +3232,20 @@ async function sendMayAIMessage(overrideText = null) {
   if (!overrideText) input.value = '';
 
   state.mayAI.messages.push({ role: 'user', text });
+  state.mayAI.messages.push({ role: 'bot', isTyping: true, text: '' });
   renderMayAIScreen();
+
+  const headers = { 'Content-Type': 'application/json' };
+  if (state.authToken) headers['Authorization'] = `Bearer ${state.authToken}`;
 
   const res = await fetch('/api/chatbot/message', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify({ message: text, session_id: state.mayAI.sessionId })
   });
   const data = await res.json();
+  state.mayAI.messages = state.mayAI.messages.filter(m => !m.isTyping);
+
   const d = data.data || {};
   if (d.trip_plan) {
     state.mayAI.tripPlan = d.trip_plan;
@@ -3119,8 +3256,13 @@ async function sendMayAIMessage(overrideText = null) {
 
   state.mayAI.messages.push({
     role: 'bot',
-    text: d.reply,
+    text: d.reply || data.message || '',
+    aiMode: d.ai_mode,
+    llmProvider: d.llm_provider,
+    llmModel: d.llm_model,
+    toolCalled: d.tool_called,
     tripPlan: d.trip_plan,
+    bestTrips: d.best_trips || [],
     tours: d.suggested_tours || [],
     quickReplies: d.quick_replies || [],
     noMatch: d.no_match
@@ -3136,6 +3278,10 @@ function handleMayAIQuickReply(qr) {
     sendMayAIMessage('Ngân sách tối đa 5 triệu/người nhé');
   } else if (qr === 'Đổi ngày đi') {
     sendMayAIMessage('Đổi sang tháng 12, 4 người lớn, 4 triệu/người');
+  } else if (qr === 'Đổi sang Xe du lịch chạy thẳng') {
+    sendMayAIMessage('Tìm chuyến xe tốt nhất loại Xe du lịch chạy thẳng không ghé trạm');
+  } else if (qr === 'Đổi sang Xe khách giường nằm') {
+    sendMayAIMessage('Tìm chuyến xe tốt nhất loại Xe khách giường nằm 2 tầng');
   } else {
     sendMayAIMessage(qr);
   }

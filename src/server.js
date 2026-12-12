@@ -23,6 +23,10 @@ const CustomTourController = require('./controllers/custom-tour.controller');
 const BlogController = require('./controllers/blog.controller');
 const UserModel = require('./models/user.model');
 const { expirePendingHolds, BookingStatus } = require('./services/booking.service');
+const SupabaseSync = require('./services/supabase-sync.service');
+const AuditLogService = require('./services/audit-log.service');
+const ragKnowledge = require('./services/rag-knowledge.service');
+const { getOpenApiSpec, renderSwaggerHtml } = require('./services/openapi.service');
 
 // Đảm bảo dữ liệu mẫu Mây đầy đủ (bao gồm tuyến TP.HCM - Nha Trang, bản đồ trạm dừng & thông báo)
 const seedModule = require('./seed/seed');
@@ -56,7 +60,10 @@ if (
   seedModule.ensureRouteTrafficMetadata(db.data.tours);
   db.save();
 }
-UserModel.syncWithSupabase().catch(() => {});
+UserModel.syncWithSupabase()
+  .then(() => SupabaseSync.syncAllToSupabase())
+  .catch(() => {});
+ragKnowledge.ensureFreshIndex();
 
 // Tác vụ định kỳ (Cron): Quét và tự động nhả chỗ quá hạn 15 phút (BR-02)
 const cronTimer = setInterval(() => {
@@ -95,7 +102,10 @@ function sendJson(res, statusCode, data) {
     'Content-Type': 'application/json; charset=utf-8',
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-signature'
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-signature',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'SAMEORIGIN',
+    'Referrer-Policy': 'strict-origin-when-cross-origin'
   });
   res.end(JSON.stringify(data));
 }
@@ -149,6 +159,45 @@ const server = http.createServer(async (req, res) => {
   authMiddleware(req, res, () => {});
 
   try {
+    // 0. Healthcheck & Tài liệu OpenAPI 3.0 (Tech Lead / DevOps & API - Cường)
+    if (pathname === '/api/health' && method === 'GET') {
+      const dbHealth = await SupabaseSync.checkSupabaseHealth();
+      return res.json({
+        status: 'success',
+        data: {
+          service: 'may-travel-mvc-server',
+          version: '1.2.0',
+          uptimeSec: Math.round(process.uptime()),
+          timestamp: new Date().toISOString(),
+          jwtAlgorithm: 'HS256',
+          database: dbHealth,
+          rag: ragKnowledge.getStats()
+        }
+      });
+    }
+
+    if (pathname === '/api/openapi.json' && method === 'GET') {
+      const host = req.headers.host || `localhost:${env.PORT || 3000}`;
+      const proto = req.headers['x-forwarded-proto'] || 'http';
+      return res.json(getOpenApiSpec(`${proto}://${host}`));
+    }
+
+    if (pathname === '/api/docs' && method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      return res.end(renderSwaggerHtml());
+    }
+
+    if (pathname === '/api/audit-logs' && method === 'GET') {
+      if (!checkRole(req, res, ['ADMIN'])) return;
+      return res.json({
+        status: 'success',
+        data: {
+          integrity: AuditLogService.verifyIntegrity(),
+          logs: AuditLogService.list(req.query || {})
+        }
+      });
+    }
+
     // 1. Auth (Đăng nhập theo từng cổng, Đăng ký khách, Hồ sơ cá nhân, Kiểm tra phiên)
     if (pathname === '/api/auth/login' && method === 'POST') {
       const { email, password, expectedPortal } = req.body;
@@ -181,6 +230,14 @@ const server = http.createServer(async (req, res) => {
       }
 
       const token = createToken(user);
+      AuditLogService.record({
+        actor: user,
+        action: 'USER_LOGIN',
+        targetType: 'AUTH',
+        targetId: user.id,
+        summary: `Đăng nhập thành công vai trò ${user.role}`,
+        ipAddress: req.socket?.remoteAddress
+      });
       return res.json({
         status: 'success',
         data: {
@@ -286,7 +343,7 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
-    // 2. Tours & Departures (Công khai GET, Chỉ OPERATOR/ADMIN POST)
+    // 2. Tours & Departures (Công khai GET, Chỉ OPERATOR/ADMIN POST/PATCH/DELETE)
     if (pathname === '/api/tours' && method === 'GET') {
       return TourController.list(req, res);
     }
@@ -296,15 +353,68 @@ const server = http.createServer(async (req, res) => {
     }
     if (pathname === '/api/tours' && method === 'POST') {
       if (!checkRole(req, res, ['OPERATOR', 'ADMIN'])) return;
+      AuditLogService.record({
+        actor: req.user,
+        action: 'TOUR_CREATE',
+        targetType: 'TOUR',
+        targetId: req.body?.name || 'new',
+        summary: `Tạo tour mới: ${req.body?.name || ''}`
+      });
       return TourController.create(req, res);
+    }
+    if (pathname.startsWith('/api/tours/') && pathname.split('/').length === 4 && method === 'PATCH') {
+      if (!checkRole(req, res, ['OPERATOR', 'ADMIN'])) return;
+      req.params.id = pathname.split('/')[3];
+      AuditLogService.record({
+        actor: req.user,
+        action: 'TOUR_UPDATE',
+        targetType: 'TOUR',
+        targetId: req.params.id,
+        summary: `Cập nhật tour ${req.params.id}`
+      });
+      return TourController.update(req, res);
+    }
+    if (pathname.startsWith('/api/tours/') && pathname.split('/').length === 4 && method === 'DELETE') {
+      if (!checkRole(req, res, ['OPERATOR', 'ADMIN'])) return;
+      req.params.id = pathname.split('/')[3];
+      AuditLogService.record({
+        actor: req.user,
+        action: 'TOUR_ARCHIVE_ATTEMPT',
+        targetType: 'TOUR',
+        targetId: req.params.id,
+        summary: `Yêu cầu lưu trữ/xóa tour ${req.params.id}`
+      });
+      return TourController.remove(req, res);
     }
     if (pathname === '/api/departures' && method === 'POST') {
       if (!checkRole(req, res, ['OPERATOR', 'ADMIN'])) return;
+      AuditLogService.record({
+        actor: req.user,
+        action: 'DEPARTURE_CREATE',
+        targetType: 'DEPARTURE',
+        targetId: req.body?.tourId || 'new',
+        summary: `Thêm lịch khởi hành cho tour ${req.body?.tourId || ''}`
+      });
       return TourController.createDeparture(req, res);
+    }
+    if (pathname.startsWith('/api/departures/') && pathname.split('/').length === 4 && method === 'PATCH') {
+      if (!checkRole(req, res, ['OPERATOR', 'ADMIN'])) return;
+      req.params.id = pathname.split('/')[3];
+      AuditLogService.record({
+        actor: req.user,
+        action: 'DEPARTURE_UPDATE',
+        targetType: 'DEPARTURE',
+        targetId: req.params.id,
+        summary: `Cập nhật lịch khởi hành ${req.params.id}`
+      });
+      return TourController.updateDeparture(req, res);
     }
     if (pathname.startsWith('/api/departures/') && pathname.endsWith('/seats') && method === 'GET') {
       req.params.id = pathname.split('/')[3];
       return BookingController.seatMap(req, res);
+    }
+    if (pathname === '/api/trips/best' && method === 'GET') {
+      return ChatbotController.bestTrips(req, res);
     }
 
     // 3. Bookings (Yêu cầu đăng nhập: CUSTOMER xem/đặt/huỷ đơn của mình, OPERATOR/ADMIN quản lý tất cả)
@@ -405,10 +515,42 @@ const server = http.createServer(async (req, res) => {
       return ReportController.dashboard(req, res);
     }
 
-    // 9. Chatbot Mây AI
+    // 9. Chatbot Mây AI & Quản trị Kho tri thức RAG (TOUR-5 & TOUR-9 - Cường)
     if (pathname === '/api/chatbot/message' && method === 'POST') {
       if (!chatbotRateLimiter(req, res)) return;
       return ChatbotController.message(req, res);
+    }
+    if (pathname === '/api/chatbot/config' && method === 'GET') {
+      if (!checkRole(req, res, ['OPERATOR', 'ADMIN'])) return;
+      return ChatbotController.getConfig(req, res);
+    }
+    if (pathname === '/api/chatbot/config' && method === 'PATCH') {
+      if (!checkRole(req, res, ['OPERATOR', 'ADMIN'])) return;
+      return ChatbotController.updateConfig(req, res);
+    }
+    if (pathname === '/api/chatbot/knowledge' && method === 'GET') {
+      if (!checkRole(req, res, ['OPERATOR', 'ADMIN'])) return;
+      return ChatbotController.getKnowledge(req, res);
+    }
+    if (pathname === '/api/chatbot/knowledge' && method === 'POST') {
+      if (!checkRole(req, res, ['OPERATOR', 'ADMIN'])) return;
+      return ChatbotController.manageKnowledge(req, res);
+    }
+    if (pathname.startsWith('/api/chatbot/knowledge/') && pathname.split('/').length === 5 && method === 'DELETE') {
+      if (!checkRole(req, res, ['OPERATOR', 'ADMIN'])) return;
+      req.params.id = pathname.split('/')[4];
+      return ChatbotController.deleteFaq(req, res);
+    }
+    if (pathname === '/api/chatbot/logs' && method === 'GET') {
+      if (!checkRole(req, res, ['OPERATOR', 'ADMIN'])) return;
+      return ChatbotController.getLogs(req, res);
+    }
+    if (pathname === '/api/chatbot/history' && method === 'GET') {
+      return ChatbotController.getHistory(req, res);
+    }
+    if (pathname === '/api/chatbot/api-key' && method === 'POST') {
+      if (!checkRole(req, res, ['ADMIN'])) return;
+      return ChatbotController.configureApiKey(req, res);
     }
 
     // Static Web Portals (3 cổng riêng biệt: Khách hàng /, Admin /admin, Hướng dẫn viên /guide)
@@ -451,6 +593,7 @@ server.listen(PORT, () => {
   console.log(` - Cổng Khách hàng:       http://localhost:${PORT}/`);
   console.log(` - Cổng Quản trị / ĐH:    http://localhost:${PORT}/admin`);
   console.log(` - Cổng Hướng dẫn viên:   http://localhost:${PORT}/guide`);
+  console.log(` - Tài liệu OpenAPI 3.0:  http://localhost:${PORT}/api/docs`);
   console.log(`================================================================`);
 });
 

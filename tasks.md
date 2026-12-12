@@ -184,3 +184,30 @@
   - *File*: `public/app.js`
 - [x] **Task 14.3**: Bổ sung kiểm thử E2E cho AC-17 và chạy toàn bộ test suite.
   - *File*: `tests/integration/mvc-e2e.test.js`
+
+### Giai đoạn 15: M15 - Kho Tri Thức Vector RAG, 7 Tools Nội Bộ & Quản Trị Mây AI (TOUR-5 & TOUR-9 — Nguyễn Đức Cường)
+
+- [x] **Task 15.1**: Chuẩn hóa toàn bộ dữ liệu Tour nội địa, Lịch khởi hành, Lịch trình từng ngày, Trạm dừng chân, Chính sách BR-03, Blog & FAQ vào Vector Store (TF-IDF Bi-gram tiếng Việt + Cosine Similarity).
+  - *File*: `src/services/rag-knowledge.service.js`
+- [x] **Task 15.2**: Hiện thực 8 công cụ AI nội bộ (gồm `find_best_vehicle_trips` tự động chấm điểm tìm chuyến xe & ghế đẹp tốt nhất) kèm PII Masking.
+  - *Files*: `src/services/trip-optimizer.service.js`, `src/services/chatbot-tools.service.js`
+- [x] **Task 15.3**: Xây dựng động cơ AI LLM API Function Calling thực thụ (Gemini / Groq / OpenAI / Claude + lịch sử đoạn chat nhiều lượt), bộ lọc chống Prompt Injection, ghi log hội thoại và API `/api/trips/best`, `/api/chatbot/history`, `/api/chatbot/api-key`.
+  - *Files*: `src/services/llm-client.service.js`, `src/services/chatbot.service.js`, `src/controllers/chatbot.controller.js`, `src/server.js`
+- [x] **Task 15.4**: Nâng cấp khung chat Mây AI hiển thị thẻ **Chuyến xe tốt nhất** (1 chạm giữ cụm ghế đẹp) và trang quản trị **09 Mây AI & Kho RAG** tại `/admin`.
+  - *Files*: `public/app.js`, `public/admin.html`, `public/admin.js`
+
+### Giai đoạn 16: M16 - Bảo Mật JWT HS256, Audit Log Chuỗi Băm, OpenAPI 3.0 & Đồng Bộ 11 Bảng Supabase (WBS 3.1, 4.2 — Nguyễn Đức Cường)
+
+- [x] **Task 16.1**: Xây dựng dịch vụ đồng bộ không phá hủy (Non-destructive Upsert & Write-through) cho toàn bộ 11 bảng Prisma lên Supabase PostgreSQL Cloud.
+  - *Files*: `src/services/supabase-sync.service.js`, `src/seed/supabase-sync.js`, `src/models/*.js`
+- [x] **Task 16.2**: Nâng cấp xác thực JWT chuẩn RFC 7519 (`HS256` ký bằng `JWT_SECRET`), nhật ký truy vết chuỗi băm SHA-256 bất biến (`AuditLogService`) và bổ sung API cập nhật/lưu trữ an toàn Tour & Lịch khởi hành (`FR-01`).
+  - *Files*: `src/middlewares/auth.middleware.js`, `src/services/audit-log.service.js`, `src/controllers/tour.controller.js`, `src/server.js`
+- [x] **Task 16.3**: Xuất bản tài liệu REST API chuẩn OpenAPI 3.0 (`/api/openapi.json` & Swagger UI `/api/docs`) và endpoint giám sát `/api/health`.
+  - *Files*: `src/services/openapi.service.js`, `src/server.js`
+
+### Giai đoạn 17: M17 - DevOps Cloud/SSL & Kiểm Thử Toàn Diện 35 Kịch Bản AI + Chịu Tải Đồng Thời (TOUR-12 & WBS 5.2 — Nguyễn Đức Cường)
+
+- [x] **Task 17.1**: Đóng gói cấu hình triển khai Production (`Dockerfile`, `docker-compose.yml`, Nginx Reverse Proxy SSL/TLS `deploy/nginx/ssl-default.conf`, `render.yaml`).
+  - *Files*: `Dockerfile`, `docker-compose.yml`, `deploy/nginx/ssl-default.conf`, `render.yaml`, `package.json`
+- [x] **Task 17.2**: Mở rộng bộ kiểm thử đánh giá Mây AI lên **35 kịch bản (≥ 30 câu)**, bổ sung kiểm thử bảo mật JWT/Audit/PII/Prompt-Injection và kiểm thử đặt chỗ đồng thời **20 yêu cầu cùng lúc** (`Zero Overbooking`).
+  - *Files*: `tests/test-runner.js`, `tests/chatbot/chatbot-eval.test.ts`, `tests/integration/mvc-e2e.test.js`

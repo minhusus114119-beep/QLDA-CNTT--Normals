@@ -4,6 +4,7 @@
 
 const db = require('../config/database');
 const { calculateAvailableSeats } = require('../services/booking.service');
+const SupabaseSync = require('../services/supabase-sync.service');
 
 const TourModel = {
   findAll(filters = {}) {
@@ -158,7 +159,59 @@ const TourModel = {
     };
     db.data.tours.push(newTour);
     db.save();
+    SupabaseSync.fireAndForget(() => SupabaseSync.upsertTour(newTour), 'Supabase Tour Create');
     return newTour;
+  },
+
+  update(id, fields = {}) {
+    db.load();
+    const tour = db.data.tours.find(t => t.id === id || t.slug === id || t.code === id);
+    if (!tour) return null;
+
+    const allowed = ['name', 'destination', 'category', 'departureCity', 'durationDays', 'durationNights', 'basePrice', 'description', 'featuredImage', 'included', 'excluded', 'itinerary', 'routeMap', 'status', 'isActive'];
+    for (const key of allowed) {
+      if (fields[key] !== undefined) {
+        if (key === 'durationDays' || key === 'durationNights' || key === 'basePrice') {
+          tour[key] = parseInt(fields[key], 10);
+        } else {
+          tour[key] = fields[key];
+        }
+      }
+    }
+    tour.updatedAt = new Date().toISOString();
+    db.save();
+    SupabaseSync.fireAndForget(() => SupabaseSync.upsertTour(tour), 'Supabase Tour Update');
+    return tour;
+  },
+
+  deleteOrArchive(id) {
+    db.load();
+    const idx = db.data.tours.findIndex(t => t.id === id || t.slug === id || t.code === id);
+    if (idx === -1) return { found: false };
+    const tour = db.data.tours[idx];
+
+    const linkedDeps = (db.data.departures || []).filter(d => d.tourId === tour.id);
+    const hasOpenDeparture = linkedDeps.some(d => ['OPEN', 'CONFIRMED', 'FULL'].includes(d.status));
+    const depIds = new Set(linkedDeps.map(d => d.id));
+    const hasActiveBooking = (db.data.bookings || []).some(
+      b => depIds.has(b.departureId) && !['CANCELLED', 'HOLD_EXPIRED', 'REFUNDED'].includes(b.status)
+    );
+
+    if (hasOpenDeparture || hasActiveBooking) {
+      return {
+        found: true,
+        blocked: true,
+        reason: 'TOUR_HAS_ACTIVE_DEPARTURES_OR_BOOKINGS',
+        tour
+      };
+    }
+
+    tour.status = 'Lưu trữ';
+    tour.isActive = false;
+    tour.updatedAt = new Date().toISOString();
+    db.save();
+    SupabaseSync.fireAndForget(() => SupabaseSync.upsertTour(tour), 'Supabase Tour Archive');
+    return { found: true, blocked: false, archived: true, tour };
   },
 
   createDeparture(depData) {
@@ -172,7 +225,29 @@ const TourModel = {
     };
     db.data.departures.push(newDep);
     db.save();
+    SupabaseSync.fireAndForget(() => SupabaseSync.upsertDeparture(newDep), 'Supabase Departure Create');
     return newDep;
+  },
+
+  updateDeparture(id, fields = {}) {
+    db.load();
+    const dep = (db.data.departures || []).find(d => d.id === id || d.code === id);
+    if (!dep) return null;
+
+    const allowed = ['departureDate', 'returnDate', 'departureTime', 'estimatedArrivalTime', 'vehicleName', 'vehicleCode', 'stationName', 'dropoffStation', 'adultPrice', 'childPrice', 'maxSeats', 'minSeats', 'bookingDeadline', 'pickupPoint', 'status'];
+    for (const key of allowed) {
+      if (fields[key] !== undefined) {
+        if (['adultPrice', 'childPrice', 'maxSeats', 'minSeats'].includes(key)) {
+          dep[key] = parseInt(fields[key], 10);
+        } else {
+          dep[key] = fields[key];
+        }
+      }
+    }
+    dep.updatedAt = new Date().toISOString();
+    db.save();
+    SupabaseSync.fireAndForget(() => SupabaseSync.upsertDeparture(dep), 'Supabase Departure Update');
+    return dep;
   }
 };
 

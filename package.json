@@ -7,7 +7,12 @@
     "start": "node src/server.js",
     "dev": "node src/server.js",
     "test": "node tests/test-runner.js && node tests/integration/mvc-e2e.test.js",
-    "seed": "node src/seed/seed.js"
+    "test:unit": "node tests/test-runner.js",
+    "test:e2e": "node tests/integration/mvc-e2e.test.js",
+    "seed": "node src/seed/seed.js",
+    "db:generate": "prisma generate --schema=src/models/prisma/schema.prisma",
+    "db:push": "prisma db push --schema=src/models/prisma/schema.prisma",
+    "db:sync": "node src/seed/supabase-sync.js"
   },
   "keywords": [
     "tour-booking",

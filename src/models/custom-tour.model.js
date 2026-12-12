@@ -3,6 +3,7 @@
  */
 
 const db = require('../config/database');
+const SupabaseSync = require('../services/supabase-sync.service');
 
 const CustomTourModel = {
   findAll(filters = {}) {
@@ -56,6 +57,7 @@ const CustomTourModel = {
 
     db.data.customTourRequests.push(newReq);
     db.save();
+    SupabaseSync.fireAndForget(() => SupabaseSync.upsertCustomTourRequest(newReq), 'Supabase CustomTour Create');
     return newReq;
   },
 
@@ -70,6 +72,7 @@ const CustomTourModel = {
     item.updatedAt = new Date().toISOString();
 
     db.save();
+    SupabaseSync.fireAndForget(() => SupabaseSync.upsertCustomTourRequest(item), 'Supabase CustomTour Quote');
     return item;
   }
 };

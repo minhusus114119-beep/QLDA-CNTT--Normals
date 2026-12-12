@@ -10,6 +10,7 @@ const TourModel = require('../models/tour.model');
 const EmailService = require('../services/email.service');
 const { BookingStatus } = require('../services/booking.service');
 const { verifyWebhookSignature, handlePaymentWebhook } = require('../services/payment.service');
+const SupabaseSync = require('../services/supabase-sync.service');
 
 const PaymentController = {
   createCheckout(req, res) {
@@ -91,7 +92,7 @@ const PaymentController = {
         result.updatedBookingStatus = nextStatus;
 
         db.load();
-        db.data.payments.push({
+        const newPayment = {
           id: `pay-${Date.now()}`,
           bookingId: booking.id,
           transactionId: txnId,
@@ -100,9 +101,11 @@ const PaymentController = {
           amount: payload.amount,
           status: 'SUCCESS',
           createdAt: new Date().toISOString()
-        });
+        };
+        db.data.payments.push(newPayment);
 
         db.save();
+        SupabaseSync.fireAndForget(() => SupabaseSync.upsertPayment(newPayment), 'Supabase Payment Webhook');
 
         const dep = booking.departure || TourModel.findDepartureById(booking.departureId);
         const vInfo = booking.vehicleInfo || {};

@@ -31,7 +31,13 @@ const env = {
   JWT_SECRET: process.env.JWT_SECRET || 'tour_booking_super_secret_jwt_key_2026',
   WEBHOOK_SECRET: process.env.WEBHOOK_SECRET || 'payos_webhook_secret_key_test_2026',
   CLAUDE_API_KEY: process.env.CLAUDE_API_KEY || '',
-  GEMINI_API_KEY: process.env.GEMINI_API_KEY || ''
+  GEMINI_API_KEY: process.env.GEMINI_API_KEY || '',
+  GEMINI_MODEL: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
+  GROQ_API_KEY: process.env.GROQ_API_KEY || '',
+  GROQ_MODEL: process.env.GROQ_MODEL || 'llama-3.3-70b-versatile',
+  OPENAI_API_KEY: process.env.OPENAI_API_KEY || '',
+  OPENAI_BASE_URL: process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1',
+  OPENAI_MODEL: process.env.OPENAI_MODEL || 'gpt-4o-mini'
 };
 
 module.exports = env;
